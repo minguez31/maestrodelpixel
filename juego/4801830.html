@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>万象战略 Myriad Strategy — Análisis y Reseña · Maestro del Pixel</title>
 <meta name="description" content="万象战略 Myriad Strategy es un profundo título independiente de gran estrategia y tácticas por turnos en Acceso Anticipado, desarrollado y editado por MeleePsycho. ">
+<meta name="robots" content="index,follow">
 <link rel="canonical" href="https://minguez31.github.io/maestrodelpixel/juego/4801830.html">
+<meta property="og:site_name" content="Maestro del Pixel">
 <meta property="og:type" content="article">
 <meta property="og:title" content="万象战略 Myriad Strategy — Análisis en Maestro del Pixel">
 <meta property="og:description" content="万象战略 Myriad Strategy es un profundo título independiente de gran estrategia y tácticas por turnos en Acceso Anticipado, desarrollado y editado por MeleePsycho. ">
@@ -30,10 +32,10 @@
       </span>
     </a>
     <nav class="nav-links">
-      <a class="nav-link active" href="../index.html#catalogo">Análisis</a>
+      <a class="nav-link active" href="../index.html">Inicio</a>
+      <a class="nav-link" href="../index.html#catalogo">Análisis</a>
       <a class="nav-link" href="../index.html#top-comunidad">Top Comunidad</a>
       <a class="nav-link " href="../estudios.html">Para Estudios</a>
-      <a class="nav-link" href="../rss.xml" title="Feed RSS editorial">RSS</a>
       <a class="btn btn-primary btn-sm" href="https://store.steampowered.com/curator/45041832-Maestro-del-Pixel-Pixel-Master/" target="_blank" rel="noopener">Steam Curator &#8599;</a>
     </nav>
   </div>
@@ -50,7 +52,7 @@
     <div class="article-hero">
       <div class="article-hero-grid">
         <div class="article-cover">
-          <img src="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/4801830/e5e8a29710e3fbb9ce3ad771128f19947edd9842/header.jpg?t=1798111154" alt="万象战略 Myriad Strategy">
+          <img src="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/4801830/e5e8a29710e3fbb9ce3ad771128f19947edd9842/header.jpg?t=1798111154" alt="万象战略 Myriad Strategy" onerror="this.onerror=null;this.src='https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/4801830/header.jpg';">
         </div>
         <div class="article-head-info">
           <div>
@@ -72,6 +74,7 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <a class="btn btn-primary btn-sm" href="https://store.steampowered.com/app/4801830/" target="_blank" rel="noopener">Ver en Steam &#8599;</a>
             <a class="btn btn-ghost btn-sm" href="https://steamcommunity.com/id/minguez31/recommended/4801830/" target="_blank" rel="noopener">Reseña original en Steam &#8599;</a>
+            <button type="button" class="btn btn-ghost btn-sm" id="copyReviewUrlBtn">🔗 Copiar enlace</button>
           </div>
           <div style="margin-top:2px;"><span class="meta-pill" style="border-color:rgba(56,189,248,0.4);color:#7dd3fc;">🎁 Copia facilitada por el estudio para análisis</span></div>
         </div>
@@ -103,5 +106,19 @@
   </div>
 </footer>
 
+<script>
+(function() {
+  const btn = document.getElementById('copyReviewUrlBtn');
+  if (btn && navigator.clipboard) {
+    btn.addEventListener('click', () => {
+      navigator.clipboard.writeText('https://minguez31.github.io/maestrodelpixel/juego/4801830.html').then(() => {
+        const old = btn.textContent;
+        btn.textContent = '✓ ¡Enlace copiado!';
+        setTimeout(() => { btn.textContent = old; }, 2200);
+      });
+    });
+  }
+})();
+</script>
 </body>
 </html>

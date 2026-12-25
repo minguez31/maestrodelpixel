@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Highschool J — Análisis y Reseña · Maestro del Pixel</title>
 <meta name="description" content="Highschool J es una envolvente novela visual independiente de terror psicológico, drama y misterio desarrollada por Umigame Studios. Con una marcada estética pi">
+<meta name="robots" content="index,follow">
 <link rel="canonical" href="https://minguez31.github.io/maestrodelpixel/juego/5111980.html">
+<meta property="og:site_name" content="Maestro del Pixel">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Highschool J — Análisis en Maestro del Pixel">
 <meta property="og:description" content="Highschool J es una envolvente novela visual independiente de terror psicológico, drama y misterio desarrollada por Umigame Studios. Con una marcada estética pi">
@@ -30,10 +32,10 @@
       </span>
     </a>
     <nav class="nav-links">
-      <a class="nav-link active" href="../index.html#catalogo">Análisis</a>
+      <a class="nav-link active" href="../index.html">Inicio</a>
+      <a class="nav-link" href="../index.html#catalogo">Análisis</a>
       <a class="nav-link" href="../index.html#top-comunidad">Top Comunidad</a>
       <a class="nav-link " href="../estudios.html">Para Estudios</a>
-      <a class="nav-link" href="../rss.xml" title="Feed RSS editorial">RSS</a>
       <a class="btn btn-primary btn-sm" href="https://store.steampowered.com/curator/45041832-Maestro-del-Pixel-Pixel-Master/" target="_blank" rel="noopener">Steam Curator &#8599;</a>
     </nav>
   </div>
@@ -50,7 +52,7 @@
     <div class="article-hero">
       <div class="article-hero-grid">
         <div class="article-cover">
-          <img src="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/5111980/9b50671f1bce9058ae9c6642522fdf48c5fa8dc3/header.jpg?t=1797731617" alt="Highschool J">
+          <img src="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/5111980/9b50671f1bce9058ae9c6642522fdf48c5fa8dc3/header.jpg?t=1797731617" alt="Highschool J" onerror="this.onerror=null;this.src='https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/5111980/header.jpg';">
         </div>
         <div class="article-head-info">
           <div>
@@ -72,6 +74,7 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <a class="btn btn-primary btn-sm" href="https://store.steampowered.com/app/5111980/" target="_blank" rel="noopener">Ver en Steam &#8599;</a>
             <a class="btn btn-ghost btn-sm" href="https://steamcommunity.com/id/minguez31/recommended/5111980/" target="_blank" rel="noopener">Reseña original en Steam &#8599;</a>
+            <button type="button" class="btn btn-ghost btn-sm" id="copyReviewUrlBtn">🔗 Copiar enlace</button>
           </div>
           
         </div>
@@ -103,5 +106,19 @@
   </div>
 </footer>
 
+<script>
+(function() {
+  const btn = document.getElementById('copyReviewUrlBtn');
+  if (btn && navigator.clipboard) {
+    btn.addEventListener('click', () => {
+      navigator.clipboard.writeText('https://minguez31.github.io/maestrodelpixel/juego/5111980.html').then(() => {
+        const old = btn.textContent;
+        btn.textContent = '✓ ¡Enlace copiado!';
+        setTimeout(() => { btn.textContent = old; }, 2200);
+      });
+    });
+  }
+})();
+</script>
 </body>
 </html>

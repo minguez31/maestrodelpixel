@@ -5,8 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Maestro del Pixel — Análisis y Reseñas de Videojuegos Indie en Español</title>
 <meta name="description" content="Revista independiente de análisis y reseñas de videojuegos en PC y Steam en español. 409+ títulos analizados con enfoque honesto y cercano.">
+<meta name="robots" content="index,follow">
 <link rel="canonical" href="https://minguez31.github.io/maestrodelpixel/">
 <link rel="alternate" type="application/rss+xml" title="Maestro del Pixel RSS" href="https://minguez31.github.io/maestrodelpixel/rss.xml">
+<meta property="og:site_name" content="Maestro del Pixel">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Maestro del Pixel — Análisis y Reseñas Indie en Español">
+<meta property="og:description" content="409+ videojuegos analizados en Steam Curator y 333+ reseñas completas con impresiones reales y cero notas compradas.">
+<meta property="og:image" content="https://minguez31.github.io/maestrodelpixel/assets/logo.png">
+<meta property="og:url" content="https://minguez31.github.io/maestrodelpixel/">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "Maestro del Pixel", "url": "https://minguez31.github.io/maestrodelpixel/", "inLanguage": "es-ES", "description": "Revista independiente de análisis y reseñas de videojuegos indie en español.", "publisher": {"@type": "Organization", "name": "Maestro del Pixel", "url": "https://minguez31.github.io/maestrodelpixel/", "logo": "https://minguez31.github.io/maestrodelpixel/assets/logo.png"}}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
@@ -24,10 +33,10 @@
       </span>
     </a>
     <nav class="nav-links">
-      <a class="nav-link active" href="index.html#catalogo">Análisis</a>
+      <a class="nav-link active" href="index.html">Inicio</a>
+      <a class="nav-link" href="index.html#catalogo">Análisis</a>
       <a class="nav-link" href="index.html#top-comunidad">Top Comunidad</a>
       <a class="nav-link " href="estudios.html">Para Estudios</a>
-      <a class="nav-link" href="rss.xml" title="Feed RSS editorial">RSS</a>
       <a class="btn btn-primary btn-sm" href="https://store.steampowered.com/curator/45041832-Maestro-del-Pixel-Pixel-Master/" target="_blank" rel="noopener">Steam Curator &#8599;</a>
     </nav>
   </div>
@@ -55,11 +64,11 @@
           <div class="kpi-lbl">Juegos analizados</div>
         </div>
         <div class="kpi-item">
-          <div class="kpi-num">302</div>
+          <div class="kpi-num">333</div>
           <div class="kpi-lbl">Reseñas completas</div>
         </div>
         <div class="kpi-item">
-          <div class="kpi-num">233+</div>
+          <div class="kpi-num">252+</div>
           <div class="kpi-lbl">Votos útiles Steam</div>
         </div>
         <div class="kpi-item">
@@ -173,7 +182,7 @@
     </div>
     <div class="chips-row" id="modeChips">
       <button type="button" class="chip amber active" data-mode="all">Todos (409)</button>
-      <button type="button" class="chip amber" data-mode="full">Análisis completos (302)</button>
+      <button type="button" class="chip amber" data-mode="full">Análisis completos (333)</button>
       <button type="button" class="chip amber" data-mode="top">Con votos comunidad</button>
       <button type="button" class="chip amber" data-mode="free">Copias de estudio</button>
     </div>
@@ -184,8 +193,11 @@
   </div>
 
   <div class="results-info">
-    <span id="resultsCount">Cargando catálogo...</span>
-    <span style="font-size:12px;">Actualizado: 25/12/2026 22:45 UTC</span>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <span id="resultsCount">Cargando catálogo...</span>
+      <button id="clearFiltersBtn" type="button" class="btn btn-ghost btn-sm" style="display:none;">✕ Limpiar filtros</button>
+    </div>
+    <span style="font-size:12px;">Actualizado: 25/12/2026 23:03 UTC</span>
   </div>
 
   <div id="grid" class="reviews-grid"></div>
@@ -218,10 +230,15 @@
   const grid = document.getElementById('grid');
   const countEl = document.getElementById('resultsCount');
   const moreBtn = document.getElementById('loadMoreBtn');
+  const clearBtn = document.getElementById('clearFiltersBtn');
+  const qInput = document.getElementById('qInput');
+  const sortSelect = document.getElementById('sortSelect');
   const escH = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 
   function render() {
     const q = state.q.trim().toLowerCase();
+    const hasFilter = Boolean(q || state.mode !== 'all' || state.tag);
+    if (clearBtn) clearBtn.style.display = hasFilter ? 'inline-flex' : 'none';
     let list = allItems.filter(it => {
       if (state.mode === 'full' && !it.has_full) return false;
       if (state.mode === 'top' && (it.helpful + it.awards) <= 0) return false;
@@ -259,7 +276,7 @@
 
       return `<article class="card">
         <div class="card-media">
-          <a href="juego/${it.appid}.html"><img src="${escH(it.header_img)}" alt="${escH(it.title)}" loading="lazy"></a>
+          <a href="juego/${it.appid}.html"><img src="${escH(it.header_img)}" alt="${escH(it.title)}" loading="lazy" onerror="this.onerror=null;this.src='https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${it.appid}/header.jpg';"></a>
           <span class="card-verdict ${vCls}">${escH(it.verdict)}</span>
           ${scoreBadge}
         </div>
@@ -282,9 +299,19 @@
     moreBtn.style.display = list.length > state.limit ? 'inline-flex' : 'none';
   }
 
-  document.getElementById('qInput').addEventListener('input', e => { state.q = e.target.value; state.limit = 24; render(); });
-  document.getElementById('sortSelect').addEventListener('change', e => { state.sort = e.target.value; render(); });
+  qInput.addEventListener('input', e => { state.q = e.target.value; state.limit = 24; render(); });
+  sortSelect.addEventListener('change', e => { state.sort = e.target.value; render(); });
   moreBtn.addEventListener('click', () => { state.limit += 24; render(); });
+  if (clearBtn) {
+    clearBtn.addEventListener('click', () => {
+      state = { q: '', mode: 'all', tag: '', sort: 'recent', limit: 24 };
+      qInput.value = '';
+      sortSelect.value = 'recent';
+      document.querySelectorAll('#modeChips .chip').forEach((x, idx) => x.classList.toggle('active', idx === 0));
+      document.querySelectorAll('#tagChips .chip').forEach((x, idx) => x.classList.toggle('active', idx === 0));
+      render();
+    });
+  }
 
   document.querySelectorAll('#modeChips .chip').forEach(btn => {
     btn.addEventListener('click', () => {

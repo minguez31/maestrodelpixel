@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Mini Tank Mayhem — Análisis y Reseña · Maestro del Pixel</title>
 <meta name="description" content="Mini Tank Mayhem es un adictivo título independiente desarrollado por Algorocks que mezcla la construcción de mazos roguelike con el clásico tower defense. En e">
+<meta name="robots" content="index,follow">
 <link rel="canonical" href="https://minguez31.github.io/maestrodelpixel/juego/2096260.html">
+<meta property="og:site_name" content="Maestro del Pixel">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Mini Tank Mayhem — Análisis en Maestro del Pixel">
 <meta property="og:description" content="Mini Tank Mayhem es un adictivo título independiente desarrollado por Algorocks que mezcla la construcción de mazos roguelike con el clásico tower defense. En e">
@@ -30,10 +32,10 @@
       </span>
     </a>
     <nav class="nav-links">
-      <a class="nav-link active" href="../index.html#catalogo">Análisis</a>
+      <a class="nav-link active" href="../index.html">Inicio</a>
+      <a class="nav-link" href="../index.html#catalogo">Análisis</a>
       <a class="nav-link" href="../index.html#top-comunidad">Top Comunidad</a>
       <a class="nav-link " href="../estudios.html">Para Estudios</a>
-      <a class="nav-link" href="../rss.xml" title="Feed RSS editorial">RSS</a>
       <a class="btn btn-primary btn-sm" href="https://store.steampowered.com/curator/45041832-Maestro-del-Pixel-Pixel-Master/" target="_blank" rel="noopener">Steam Curator &#8599;</a>
     </nav>
   </div>
@@ -50,7 +52,7 @@
     <div class="article-hero">
       <div class="article-hero-grid">
         <div class="article-cover">
-          <img src="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2096260/9623087d41b4900569a7e0d00a0b266fc2efa563/header.jpg?t=1784252162" alt="Mini Tank Mayhem">
+          <img src="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2096260/9623087d41b4900569a7e0d00a0b266fc2efa563/header.jpg?t=1784252162" alt="Mini Tank Mayhem" onerror="this.onerror=null;this.src='https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2096260/header.jpg';">
         </div>
         <div class="article-head-info">
           <div>
@@ -72,6 +74,7 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <a class="btn btn-primary btn-sm" href="https://store.steampowered.com/app/2096260/" target="_blank" rel="noopener">Ver en Steam &#8599;</a>
             <a class="btn btn-ghost btn-sm" href="https://steamcommunity.com/id/minguez31/recommended/2096260/" target="_blank" rel="noopener">Reseña original en Steam &#8599;</a>
+            <button type="button" class="btn btn-ghost btn-sm" id="copyReviewUrlBtn">🔗 Copiar enlace</button>
           </div>
           <div style="margin-top:2px;"><span class="meta-pill" style="border-color:rgba(56,189,248,0.4);color:#7dd3fc;">🎁 Copia facilitada por el estudio para análisis</span></div>
         </div>
@@ -103,5 +106,19 @@
   </div>
 </footer>
 
+<script>
+(function() {
+  const btn = document.getElementById('copyReviewUrlBtn');
+  if (btn && navigator.clipboard) {
+    btn.addEventListener('click', () => {
+      navigator.clipboard.writeText('https://minguez31.github.io/maestrodelpixel/juego/2096260.html').then(() => {
+        const old = btn.textContent;
+        btn.textContent = '✓ ¡Enlace copiado!';
+        setTimeout(() => { btn.textContent = old; }, 2200);
+      });
+    });
+  }
+})();
+</script>
 </body>
 </html>

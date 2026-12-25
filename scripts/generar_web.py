@@ -40,7 +40,7 @@ def clean_html(raw: str) -> str:
 
 
 def esc(s: Any) -> str:
-    return html.escape(str(s or ""), quote=True)
+    return html.escape(html.unescape(str(s or "")), quote=True)
 
 
 def http_get(url: str, timeout: int = 12) -> str:
@@ -244,7 +244,15 @@ def fetch_spanish_tag_map() -> dict[int, str]:
 def load_games_cache() -> dict[str, dict]:
     if CACHE_PATH.exists():
         try:
-            return json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+            raw = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+            for v in raw.values():
+                if isinstance(v, dict):
+                    if v.get("name"):
+                        v["name"] = html.unescape(str(v["name"]))
+                    for k in ("developers", "publishers", "tags"):
+                        if isinstance(v.get(k), list):
+                            v[k] = [html.unescape(str(x)) for x in v[k]]
+            return raw
         except Exception:
             pass
     return {}
@@ -274,8 +282,8 @@ def enrich_games_metadata(appids: list[str], cache: dict[str, dict], tag_map: di
                 if not aid:
                     continue
                 binfo = it.get("basic_info") or {}
-                devs = [d.get("name") for d in (binfo.get("developers") or []) if d.get("name")]
-                pubs = [p.get("name") for p in (binfo.get("publishers") or []) if p.get("name")]
+                devs = [html.unescape(d.get("name")) for d in (binfo.get("developers") or []) if d.get("name")]
+                pubs = [html.unescape(p.get("name")) for p in (binfo.get("publishers") or []) if p.get("name")]
                 assets = it.get("assets") or {}
                 fmt_url = assets.get("asset_url_format", "")
                 hdr_rel = assets.get("header", "")
@@ -290,7 +298,7 @@ def enrich_games_metadata(appids: list[str], cache: dict[str, dict], tag_map: di
                     rel_str = datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime("%d/%m/%Y")
                 tag_names = [tag_map[tid] for tid in (it.get("tagids") or []) if tid in tag_map and tag_map[tid] != "Indie"][:5]
                 cache[aid] = {
-                    "name": it.get("name") or f"AppID {aid}",
+                    "name": html.unescape(it.get("name") or f"AppID {aid}"),
                     "developers": devs,
                     "publishers": pubs,
                     "header_img": header_img,
@@ -412,10 +420,10 @@ def render_nav(active: str = "home", prefix: str = "") -> str:
       </span>
     </a>
     <nav class="nav-links">
-      <a class="nav-link {'active' if active == 'home' else ''}" href="{prefix}index.html#catalogo">Análisis</a>
+      <a class="nav-link {'active' if active == 'home' else ''}" href="{prefix}index.html">Inicio</a>
+      <a class="nav-link" href="{prefix}index.html#catalogo">Análisis</a>
       <a class="nav-link" href="{prefix}index.html#top-comunidad">Top Comunidad</a>
       <a class="nav-link {'active' if active == 'estudios' else ''}" href="{prefix}estudios.html">Para Estudios</a>
-      <a class="nav-link" href="{prefix}rss.xml" title="Feed RSS editorial">RSS</a>
       <a class="btn btn-primary btn-sm" href="{CURATOR_URL}" target="_blank" rel="noopener">Steam Curator &#8599;</a>
     </nav>
   </div>
@@ -532,7 +540,9 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None) ->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{esc(title)} — Análisis y Reseña · Maestro del Pixel</title>
 <meta name="description" content="{og_desc}">
+<meta name="robots" content="index,follow">
 <link rel="canonical" href="{canonical}">
+<meta property="og:site_name" content="Maestro del Pixel">
 <meta property="og:type" content="article">
 <meta property="og:title" content="{esc(title)} — Análisis en Maestro del Pixel">
 <meta property="og:description" content="{og_desc}">
@@ -558,7 +568,7 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None) ->
     <div class="article-hero">
       <div class="article-hero-grid">
         <div class="article-cover">
-          <img src="{esc(game['header_img'])}" alt="{esc(title)}">
+          <img src="{esc(game['header_img'])}" alt="{esc(title)}" onerror="this.onerror=null;this.src='https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{aid}/header.jpg';">
         </div>
         <div class="article-head-info">
           <div>
@@ -576,6 +586,7 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None) ->
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <a class="btn btn-primary btn-sm" href="https://store.steampowered.com/app/{aid}/" target="_blank" rel="noopener">Ver en Steam &#8599;</a>
             <a class="btn btn-ghost btn-sm" href="https://steamcommunity.com/id/minguez31/recommended/{aid}/" target="_blank" rel="noopener">Reseña original en Steam &#8599;</a>
+            <button type="button" class="btn btn-ghost btn-sm" id="copyReviewUrlBtn">🔗 Copiar enlace</button>
           </div>
           {f'<div style="margin-top:2px;">{disclosure_html}</div>' if disclosure_html else ''}
         </div>
@@ -592,22 +603,57 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None) ->
   </div>
 </main>
 {render_footer(prefix="../")}
+<script>
+(function() {{
+  const btn = document.getElementById('copyReviewUrlBtn');
+  if (btn && navigator.clipboard) {{
+    btn.addEventListener('click', () => {{
+      navigator.clipboard.writeText('{canonical}').then(() => {{
+        const old = btn.textContent;
+        btn.textContent = '✓ ¡Enlace copiado!';
+        setTimeout(() => {{ btn.textContent = old; }}, 2200);
+      }});
+    }});
+  }}
+}})();
+</script>
 </body>
 </html>"""
 
 
 def render_estudios_page(stats: dict) -> str:
+    estudios_ld = json.dumps(
+        {
+            "@context": "https://schema.org",
+            "@type": "ContactPage",
+            "name": "Para Desarrolladores y Publishers — Maestro del Pixel",
+            "url": f"{SITE_BASE}/estudios.html",
+            "description": "Envía tu videojuego independiente para análisis en español vía formulario web directo, email editorial o Steam Curator Connect.",
+            "publisher": {"@type": "Organization", "name": "Maestro del Pixel", "email": "maestrodelpixel@gmail.com"},
+        },
+        ensure_ascii=False,
+    )
     return f"""<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Para Desarrolladores y Publishers — Maestro del Pixel</title>
-<meta name="description" content="Envía tu juego independiente para análisis en español en Maestro del Pixel vía Steam Curator Connect o prensa.">
+<meta name="description" content="Envía tu juego independiente para análisis en español en Maestro del Pixel por formulario directo, email o Steam Curator Connect (ID 45041832).">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="{SITE_BASE}/estudios.html">
+<meta property="og:site_name" content="Maestro del Pixel">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Envía tu juego — Maestro del Pixel (Para Estudios y Publishers)">
+<meta property="og:description" content="Solicita cobertura en español con análisis honesto, horas reales y Steam Curator Connect (409+ juegos analizados).">
+<meta property="og:image" content="{SITE_BASE}/assets/logo.png">
+<meta property="og:url" content="{SITE_BASE}/estudios.html">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/style.css">
+<script type="application/ld+json">{estudios_ld}</script>
 </head>
 <body>
 {render_nav(active="estudios", prefix="")}
@@ -620,7 +666,7 @@ def render_estudios_page(stats: dict) -> str:
       Sumamos <strong>{stats['total_curator']}+ juegos analizados en Curator</strong>, <strong>{stats['total_full']}+ reseñas completas</strong> y más de <strong>116.000 visualizaciones influenciadas</strong> en Steam.
     </p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;">
-      <a class="btn btn-amber" href="#enviar-copia">Enviar copia o clave</a>
+      <a class="btn btn-amber" href="#enviar-copia">Enviar copia o clave ahora</a>
       <a class="btn btn-ghost" href="{CURATOR_URL}" target="_blank" rel="noopener">Abrir Steam Curator (45041832) &#8599;</a>
     </div>
   </div>
@@ -628,18 +674,18 @@ def render_estudios_page(stats: dict) -> str:
   <div class="info-grid">
     <div class="info-card">
       <h3>1. Vía recomendada: Steam Curator Connect</h3>
-      <p style="margin-bottom:8px;">Es la vía oficial y más segura para cualquier estudio en Steamworks (cero claves alfanuméricas que puedan filtrarse):</p>
+      <p style="margin-bottom:8px;">Es la vía oficial y más segura dentro de Steamworks (sin claves alfanuméricas que puedan filtrarse):</p>
       <ul class="bullet-list">
         <li>Entra en tu panel de Steamworks &rarr; <strong>Curator Connect</strong>.</li>
         <li>Busca <strong>Maestro del Pixel</strong> (Curator ID <code>45041832</code>).</li>
-        <li>Envía la copia directamente a nuestra página para entrar en rotación de análisis.</li>
+        <li>Envía la copia directamente a nuestra página para entrar en cola de análisis.</li>
       </ul>
     </div>
     <div class="info-card">
       <h3>2. Código editorial y transparencia</h3>
       <ul class="bullet-list">
         <li>Probamos los títulos en PC con tiempo real registrado antes de publicar veredicto.</li>
-        <li>Señalamos siempre de forma transparente cuando una copia procede del estudio.</li>
+        <li>Indicamos siempre con total transparencia cuando una copia procede del estudio.</li>
         <li>Si un título está en Acceso Anticipado o «Próximamente», adaptamos la crítica de forma constructiva.</li>
       </ul>
     </div>
@@ -653,57 +699,169 @@ def render_estudios_page(stats: dict) -> str:
     </div>
   </div>
 
-  <section id="enviar-copia" class="article-section">
-    <h2>✉️ Solicitar cobertura por correo o prensa</h2>
-    <p style="font-size:13.5px;color:var(--muted);margin-bottom:14px;">
-      Si prefieres escribirnos con una Steam Key, nota de prensa o enlaces (PressKit / tráiler), rellena estos campos para abrir tu correo directamente hacia <strong>maestrodelpixel@gmail.com</strong>.
-    </p>
-    <div class="form-grid">
-      <div class="form-field">
-        <label for="devGame">Nombre del juego</label>
-        <input id="devGame" type="text" placeholder="Ej. Los Cuentos de Frox">
+  <div id="enviar-copia" class="contact-layout">
+    <section class="article-section" style="margin-bottom:0;">
+      <h2>✉️ Enviar juego / clave online</h2>
+      <p style="font-size:13.5px;color:var(--muted);margin-bottom:16px;">
+        Rellena el formulario y envíanos directamente tu clave de Steam, enlace a PressKit o solicitud de contacto sin salir de esta página.
+      </p>
+      <form id="devSubmissionForm">
+        <input type="text" name="_honey" tabindex="-1" autocomplete="off" style="display:none;">
+        <input type="hidden" name="_template" value="table">
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="devGame">Nombre del juego *</label>
+            <input id="devGame" name="juego" type="text" required placeholder="Ej. Los Cuentos de Frox">
+          </div>
+          <div class="form-field">
+            <label for="devEmail">Tu correo de contacto *</label>
+            <input id="devEmail" name="_replyto" type="email" required placeholder="press@tuestudio.com">
+          </div>
+          <div class="form-field">
+            <label for="devStudio">Estudio / Publisher *</label>
+            <input id="devStudio" name="estudio" type="text" required placeholder="Nombre de tu estudio o agencia">
+          </div>
+          <div class="form-field">
+            <label for="devAppId">Enlace o AppID en Steam</label>
+            <input id="devAppId" name="steam_url" type="text" placeholder="https://store.steampowered.com/app/...">
+          </div>
+        </div>
+        <div class="form-field" style="margin-bottom:12px;">
+          <label for="devMode">Modalidad de envío</label>
+          <select id="devMode" name="modalidad">
+            <option value="Steam Key incluida en el mensaje">Incluyo Steam Key aquí abajo</option>
+            <option value="Steam Curator Connect (ID 45041832)">Ya enviado / Enviaré por Steam Curator Connect (ID 45041832)</option>
+            <option value="Solicitar clave / contacto previo">Prefiero respuesta primero antes de mandar clave</option>
+          </select>
+        </div>
+        <div class="form-field" style="margin-bottom:14px;">
+          <label for="devMsg">Steam Key, PressKit y detalles *</label>
+          <textarea id="devMsg" name="mensaje" rows="4" required placeholder="Pega aquí tu clave (opcional), fecha de lanzamiento, disponibilidad en español, presskit o notas..."></textarea>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+          <button id="submitBtn" type="submit" class="btn btn-primary">✉️ Enviar propuesta ahora</button>
+          <span style="font-size:12px;color:var(--muted);">Respuesta habitual por email y publicación en portada + Steam Curator.</span>
+        </div>
+        <div id="formAlert" class="form-alert" role="status" aria-live="polite"></div>
+      </form>
+    </section>
+
+    <aside class="direct-contact-card">
+      <div>
+        <span class="hero-kicker" style="margin-bottom:8px;">CORREO EDITORIAL DIRECTO</span>
+        <h3>¿Prefieres escribir desde tu correo?</h3>
+        <p style="font-size:13.5px;color:#cbd5e1;margin-top:6px;">
+          Si prefieres usar Gmail, Outlook o adjuntar un dossier PDF / notas de prensa, puedes escribirnos directamente a nuestra dirección editorial:
+        </p>
       </div>
-      <div class="form-field">
-        <label for="devAppId">Enlace o AppID en Steam</label>
-        <input id="devAppId" type="text" placeholder="https://store.steampowered.com/app/...">
+      <div class="copy-email-box">
+        <code id="editorialEmail">maestrodelpixel@gmail.com</code>
+        <button type="button" id="copyEmailBtn" class="btn btn-amber btn-sm">📋 Copiar correo</button>
       </div>
-      <div class="form-field">
-        <label for="devStudio">Estudio / Publisher</label>
-        <input id="devStudio" type="text" placeholder="Nombre de tu estudio o agencia">
+      <div style="font-size:13px;color:#cbd5e1;display:flex;flex-direction:column;gap:8px;border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;">
+        <div><strong style="color:#fff;">Recomendación rápida al escribir:</strong></div>
+        <div>• Incluye el nombre exacto del juego y enlace a Steam.</div>
+        <div>• Indica si tiene textos o voces en español.</div>
+        <div>• Puedes mandar <strong>Steam Key</strong> o enviarlo vía <strong>Curator Connect (ID 45041832)</strong>.</div>
       </div>
-      <div class="form-field">
-        <label for="devMode">Formato de envío</label>
-        <input id="devMode" type="text" value="Steam Key o Steam Curator Connect">
-      </div>
-    </div>
-    <div class="form-field" style="margin-bottom:14px;">
-      <label for="devMsg">Notas adicionales (opcional)</label>
-      <textarea id="devMsg" rows="3" placeholder="Fecha de lanzamiento, idioma español, detalles o presskit..."></textarea>
-    </div>
-    <button type="button" class="btn btn-primary" onclick="openDevMail()">Abrir correo para Maestro del Pixel &#8599;</button>
-  </section>
+      <a class="btn btn-ghost btn-sm" href="{CURATOR_URL}" target="_blank" rel="noopener">Ir a Maestro del Pixel en Steam &#8599;</a>
+    </aside>
+  </div>
 </main>
 {render_footer(prefix="")}
 <script>
-function openDevMail() {{
-  const g = document.getElementById('devGame').value.trim() || 'Mi Juego Indie';
-  const a = document.getElementById('devAppId').value.trim() || '-';
-  const s = document.getElementById('devStudio').value.trim() || '-';
-  const m = document.getElementById('devMode').value.trim() || '-';
-  const n = document.getElementById('devMsg').value.trim();
-  const subj = encodeURIComponent('[Review Submission] ' + g + ' - Maestro del Pixel');
-  const body = encodeURIComponent(
-    'Hola Samuel / Maestro del Pixel,\\n\\n' +
-    'Nos gustaría presentar nuestro juego para valoración y reseña en español:\\n' +
-    '- Título: ' + g + '\\n' +
-    '- Steam / AppID: ' + a + '\\n' +
-    '- Estudio / Publisher: ' + s + '\\n' +
-    '- Envío: ' + m + '\\n' +
-    (n ? ('\\nNotas:\\n' + n + '\\n') : '') +
-    '\\nUn saludo,'
-  );
-  window.location.href = 'mailto:maestrodelpixel@gmail.com?subject=' + subj + '&body=' + body;
-}}
+(function() {{
+  const copyBtn = document.getElementById('copyEmailBtn');
+  if (copyBtn) {{
+    copyBtn.addEventListener('click', () => {{
+      const email = 'maestrodelpixel@gmail.com';
+      if (navigator.clipboard) {{
+        navigator.clipboard.writeText(email).then(() => {{
+          copyBtn.textContent = '✓ ¡Copiado!';
+          setTimeout(() => {{ copyBtn.textContent = '📋 Copiar correo'; }}, 2200);
+        }});
+      }}
+    }});
+  }}
+
+  const form = document.getElementById('devSubmissionForm');
+  const alertBox = document.getElementById('formAlert');
+  const submitBtn = document.getElementById('submitBtn');
+  const escT = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+  function showAlert(kind, htmlMsg) {{
+    alertBox.className = 'form-alert show ' + kind;
+    alertBox.innerHTML = htmlMsg;
+  }}
+
+  if (form) {{
+    form.addEventListener('submit', async (e) => {{
+      e.preventDefault();
+      if (form.elements['_honey'].value) return;
+
+      const game = form.elements['juego'].value.trim();
+      const replyTo = form.elements['_replyto'].value.trim();
+      const studio = form.elements['estudio'].value.trim();
+      const steamUrl = form.elements['steam_url'].value.trim();
+      const delivery = form.elements['modalidad'].value;
+      const msg = form.elements['mensaje'].value.trim();
+
+      submitBtn.disabled = true;
+      const prevBtnTxt = submitBtn.textContent;
+      submitBtn.textContent = 'Enviando solicitud...';
+      showAlert('info', 'Enviando mensaje directamente a Maestro del Pixel...');
+
+      const payload = {{
+        _subject: '[Web Maestro del Pixel] ' + game + ' — ' + studio,
+        _replyto: replyTo,
+        _template: 'table',
+        _honey: '',
+        email: replyTo,
+        juego: game,
+        estudio: studio,
+        steam_url: steamUrl || 'No indicado',
+        modalidad: delivery,
+        mensaje: msg
+      }};
+
+      try {{
+        const res = await fetch('https://formsubmit.co/ajax/maestrodelpixel@gmail.com', {{
+          method: 'POST',
+          headers: {{ 'Content-Type': 'application/json', 'Accept': 'application/json' }},
+          body: JSON.stringify(payload)
+        }});
+        const data = await res.json().catch(() => ({{}}));
+        const okFlag = res.ok && (data.success === true || data.success === 'true');
+        if (okFlag) {{
+          showAlert('success', '<strong>✅ ¡Propuesta enviada con éxito!</strong> Hemos recibido la ficha de <strong>' + escT(game) + '</strong>. Te responderemos a <strong>' + escT(replyTo) + '</strong> en cuanto la revisemos.');
+          form.reset();
+        }} else {{
+          throw new Error(data.message || ('HTTP ' + res.status));
+        }}
+      }} catch (err) {{
+        const summary = 'Título: ' + game + '\\nEstudio: ' + studio + '\\nContacto: ' + replyTo + '\\nSteam: ' + (steamUrl || '-') + '\\nModalidad: ' + delivery + '\\n\\n' + msg;
+        const mailHref = 'mailto:maestrodelpixel@gmail.com?subject=' + encodeURIComponent('[Review Submission] ' + game) + '&body=' + encodeURIComponent(summary);
+        showAlert(
+          'error',
+          '<strong>No se pudo completar el envío automático en este momento</strong> (' + escT(err.message || 'bloqueo de red/navegador') + '). ' +
+          'Por favor, escríbenos directamente a <strong>maestrodelpixel@gmail.com</strong> o usa el respaldo:<br>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
+          '<button type="button" id="copyFallbackBtn" class="btn btn-amber btn-sm">📋 Copiar texto completo</button>' +
+          '<a class="btn btn-ghost btn-sm" href="' + mailHref + '">Abrir cliente de correo</a></div>'
+        );
+        const fb = document.getElementById('copyFallbackBtn');
+        if (fb && navigator.clipboard) {{
+          fb.addEventListener('click', () => {{
+            navigator.clipboard.writeText(summary).then(() => {{ fb.textContent = '✓ Texto copiado'; }});
+          }});
+        }}
+      }} finally {{
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevBtnTxt;
+      }}
+    }});
+  }}
+}})();
 </script>
 </body>
 </html>"""
@@ -769,6 +927,19 @@ def render_index_page(games: list[dict], stats: dict) -> str:
           </div>
         </div>"""
 
+    site_ld = json.dumps(
+        {
+            "@context": "https://schema.org",
+            "@type": "WebSite",
+            "name": "Maestro del Pixel",
+            "url": f"{SITE_BASE}/",
+            "inLanguage": "es-ES",
+            "description": "Revista independiente de análisis y reseñas de videojuegos indie en español.",
+            "publisher": {"@type": "Organization", "name": "Maestro del Pixel", "url": f"{SITE_BASE}/", "logo": f"{SITE_BASE}/assets/logo.png"},
+        },
+        ensure_ascii=False,
+    )
+
     return f"""<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -776,8 +947,17 @@ def render_index_page(games: list[dict], stats: dict) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Maestro del Pixel — Análisis y Reseñas de Videojuegos Indie en Español</title>
 <meta name="description" content="Revista independiente de análisis y reseñas de videojuegos en PC y Steam en español. {stats['total_curator']}+ títulos analizados con enfoque honesto y cercano.">
+<meta name="robots" content="index,follow">
 <link rel="canonical" href="{SITE_BASE}/">
 <link rel="alternate" type="application/rss+xml" title="Maestro del Pixel RSS" href="{SITE_BASE}/rss.xml">
+<meta property="og:site_name" content="Maestro del Pixel">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Maestro del Pixel — Análisis y Reseñas Indie en Español">
+<meta property="og:description" content="{stats['total_curator']}+ videojuegos analizados en Steam Curator y {stats['total_full']}+ reseñas completas con impresiones reales y cero notas compradas.">
+<meta property="og:image" content="{SITE_BASE}/assets/logo.png">
+<meta property="og:url" content="{SITE_BASE}/">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{site_ld}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
@@ -861,7 +1041,10 @@ def render_index_page(games: list[dict], stats: dict) -> str:
   </div>
 
   <div class="results-info">
-    <span id="resultsCount">Cargando catálogo...</span>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <span id="resultsCount">Cargando catálogo...</span>
+      <button id="clearFiltersBtn" type="button" class="btn btn-ghost btn-sm" style="display:none;">✕ Limpiar filtros</button>
+    </div>
     <span style="font-size:12px;">Actualizado: {stats['updated_str']}</span>
   </div>
 
@@ -880,10 +1063,15 @@ def render_index_page(games: list[dict], stats: dict) -> str:
   const grid = document.getElementById('grid');
   const countEl = document.getElementById('resultsCount');
   const moreBtn = document.getElementById('loadMoreBtn');
+  const clearBtn = document.getElementById('clearFiltersBtn');
+  const qInput = document.getElementById('qInput');
+  const sortSelect = document.getElementById('sortSelect');
   const escH = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 
   function render() {{
     const q = state.q.trim().toLowerCase();
+    const hasFilter = Boolean(q || state.mode !== 'all' || state.tag);
+    if (clearBtn) clearBtn.style.display = hasFilter ? 'inline-flex' : 'none';
     let list = allItems.filter(it => {{
       if (state.mode === 'full' && !it.has_full) return false;
       if (state.mode === 'top' && (it.helpful + it.awards) <= 0) return false;
@@ -921,7 +1109,7 @@ def render_index_page(games: list[dict], stats: dict) -> str:
 
       return `<article class="card">
         <div class="card-media">
-          <a href="juego/${{it.appid}}.html"><img src="${{escH(it.header_img)}}" alt="${{escH(it.title)}}" loading="lazy"></a>
+          <a href="juego/${{it.appid}}.html"><img src="${{escH(it.header_img)}}" alt="${{escH(it.title)}}" loading="lazy" onerror="this.onerror=null;this.src='https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${{it.appid}}/header.jpg';"></a>
           <span class="card-verdict ${{vCls}}">${{escH(it.verdict)}}</span>
           ${{scoreBadge}}
         </div>
@@ -944,9 +1132,19 @@ def render_index_page(games: list[dict], stats: dict) -> str:
     moreBtn.style.display = list.length > state.limit ? 'inline-flex' : 'none';
   }}
 
-  document.getElementById('qInput').addEventListener('input', e => {{ state.q = e.target.value; state.limit = 24; render(); }});
-  document.getElementById('sortSelect').addEventListener('change', e => {{ state.sort = e.target.value; render(); }});
+  qInput.addEventListener('input', e => {{ state.q = e.target.value; state.limit = 24; render(); }});
+  sortSelect.addEventListener('change', e => {{ state.sort = e.target.value; render(); }});
   moreBtn.addEventListener('click', () => {{ state.limit += 24; render(); }});
+  if (clearBtn) {{
+    clearBtn.addEventListener('click', () => {{
+      state = {{ q: '', mode: 'all', tag: '', sort: 'recent', limit: 24 }};
+      qInput.value = '';
+      sortSelect.value = 'recent';
+      document.querySelectorAll('#modeChips .chip').forEach((x, idx) => x.classList.toggle('active', idx === 0));
+      document.querySelectorAll('#tagChips .chip').forEach((x, idx) => x.classList.toggle('active', idx === 0));
+      render();
+    }});
+  }}
 
   document.querySelectorAll('#modeChips .chip').forEach(btn => {{
     btn.addEventListener('click', () => {{
@@ -993,6 +1191,7 @@ def build_rss(games: list[dict]) -> str:
   </item>"""
         )
     return f"""<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="rss.xsl"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
 <channel>
   <title>Maestro del Pixel — Análisis Indie en Español</title>
@@ -1004,6 +1203,52 @@ def build_rss(games: list[dict]) -> str:
 {chr(10).join(items_xml)}
 </channel>
 </rss>
+"""
+
+
+def build_rss_xsl() -> str:
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+  <xsl:output method="html" encoding="UTF-8" indent="yes"/>
+  <xsl:template match="/">
+    <html lang="es">
+      <head>
+        <meta charset="UTF-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+        <title><xsl:value-of select="/rss/channel/title"/> — Canal RSS</title>
+        <link rel="stylesheet" href="assets/style.css"/>
+      </head>
+      <body>
+        <main class="container" style="padding:36px 20px 56px;max-width:860px;">
+          <div class="hero-main" style="margin-bottom:24px;">
+            <span class="hero-kicker">FEED RSS 2.0 · ACTUALIZACIÓN AUTOMÁTICA</span>
+            <h1 style="font-size:30px;">Canal editorial <span>Maestro del Pixel</span></h1>
+            <p class="lead" style="margin-bottom:14px;">
+              Esta dirección está pensada para lectores RSS (Feedly, Inoreader, NetNewsWire) o agregadores, pero aquí puedes explorar los últimos 50 análisis publicados sin ver código XML.
+            </p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <a class="btn btn-primary btn-sm" href="index.html">&#8592; Volver a la portada</a>
+              <a class="btn btn-amber btn-sm" href="estudios.html">Enviar un juego (Estudios)</a>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <xsl:for-each select="/rss/channel/item">
+              <article class="article-section" style="margin-bottom:0;padding:16px 20px;">
+                <h2 style="font-size:17px;margin-bottom:6px;">
+                  <a>
+                    <xsl:attribute name="href"><xsl:value-of select="link"/></xsl:attribute>
+                    <xsl:value-of select="title"/>
+                  </a>
+                </h2>
+                <p style="font-size:13.5px;color:#cbd5e1;margin-bottom:0;"><xsl:value-of select="description"/></p>
+              </article>
+            </xsl:for-each>
+          </div>
+        </main>
+      </body>
+    </html>
+  </xsl:template>
+</xsl:stylesheet>
 """
 
 
@@ -1116,6 +1361,7 @@ def generate_site() -> dict[str, Any]:
     (ROOT_DIR / "index.html").write_text(render_index_page(games, stats), encoding="utf-8")
     (ROOT_DIR / "estudios.html").write_text(render_estudios_page(stats), encoding="utf-8")
     (ROOT_DIR / "rss.xml").write_text(build_rss(games), encoding="utf-8")
+    (ROOT_DIR / "rss.xsl").write_text(build_rss_xsl(), encoding="utf-8")
     (ROOT_DIR / "sitemap.xml").write_text(build_sitemap(games), encoding="utf-8")
     (ROOT_DIR / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE}/sitemap.xml\n", encoding="utf-8")
     (ROOT_DIR / ".nojekyll").write_text("", encoding="utf-8")

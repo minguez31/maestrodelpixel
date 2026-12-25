@@ -54,6 +54,7 @@ class TestGenerarWeb(unittest.TestCase):
         self.assertNotIn("<script>", escaped)
         self.assertIn("&lt;script&gt;", escaped)
         self.assertIn("&quot;xss&quot;", escaped)
+        self.assertEqual(gw.esc("Byte &amp; Sprite"), "Byte &amp; Sprite")
 
     def test_clean_html_preserves_breaks(self):
         html_in = "Hola<br><b>Mundo</b> &amp; Cía"
@@ -147,16 +148,56 @@ class TestGenerarWeb(unittest.TestCase):
             }
         ]
         rss_xml = gw.build_rss(games)
+        self.assertIn('<?xml-stylesheet type="text/xsl" href="rss.xsl"?>', rss_xml)
         rss_root = ET.fromstring(rss_xml)
         self.assertEqual(rss_root.tag, "rss")
         titles = [el.text for el in rss_root.findall("./channel/item/title")]
         self.assertEqual(titles, ["Personal Racing & Friends — Análisis en Maestro del Pixel"])
+
+        xsl_root = ET.fromstring(gw.build_rss_xsl())
+        self.assertTrue(xsl_root.tag.endswith("stylesheet"))
 
         sm_xml = gw.build_sitemap(games)
         sm_root = ET.fromstring(sm_xml)
         locs = [el.text for el in sm_root.iter() if el.tag.endswith("loc")]
         self.assertTrue(any(loc.endswith("/juego/5169750.html") for loc in locs))
         self.assertTrue(any(loc.endswith("/estudios.html") for loc in locs))
+
+    def test_render_estudios_and_index_seo_and_form(self):
+        stats = {"followers": 103, "total_curator": 409, "total_full": 302, "total_helpful": 233, "updated_str": "26/12/2026"}
+        est_html = gw.render_estudios_page(stats)
+        self.assertIn('id="devSubmissionForm"', est_html)
+        self.assertIn("https://formsubmit.co/ajax/maestrodelpixel@gmail.com", est_html)
+        self.assertIn('id="copyEmailBtn"', est_html)
+        self.assertIn("maestrodelpixel@gmail.com", est_html)
+        self.assertIn('"@type": "ContactPage"', est_html)
+
+        sec = gw.parse_review_sections(SAMPLE_REVIEW)
+        games = [
+            {
+                "appid": "5169750",
+                "title": "Personal Racing",
+                "developers": ["Dídac"],
+                "header_img": "https://example.com/h.jpg",
+                "verdict": "Recomendado",
+                "date_label": "25 DIC",
+                "iso_date": "2026-12-25",
+                "curator_desc": "Genial",
+                "has_full_review": True,
+                "sections": sec,
+                "hours": 4.5,
+                "helpful": 2,
+                "funny": 0,
+                "awards": 0,
+                "received_free": True,
+                "tags": ["Carreras"],
+            }
+        ]
+        idx_html = gw.render_index_page(games, stats)
+        self.assertIn('"@type": "WebSite"', idx_html)
+        self.assertIn('id="clearFiltersBtn"', idx_html)
+        header_part = idx_html.split('<header class="site-header">', 1)[1].split("</header>", 1)[0]
+        self.assertNotIn("rss.xml", header_part)
 
 
 if __name__ == "__main__":
