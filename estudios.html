@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Para Desarrolladores y Publishers — Maestro del Pixel</title>
+<meta name="description" content="Envía tu juego independiente para análisis en español en Maestro del Pixel vía Steam Curator Connect o prensa.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="container nav-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/logo.png" alt="Maestro del Pixel">
+      <span>
+        <span class="brand-title">Maestro del Pixel</span>
+        <span class="brand-sub">Análisis Indie &amp; PC en Español</span>
+      </span>
+    </a>
+    <nav class="nav-links">
+      <a class="nav-link " href="index.html#catalogo">Análisis</a>
+      <a class="nav-link" href="index.html#top-comunidad">Top Comunidad</a>
+      <a class="nav-link active" href="estudios.html">Para Estudios</a>
+      <a class="nav-link" href="rss.xml" title="Feed RSS editorial">RSS</a>
+      <a class="btn btn-primary btn-sm" href="https://store.steampowered.com/curator/45041832-Maestro-del-Pixel-Pixel-Master/" target="_blank" rel="noopener">Steam Curator &#8599;</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container" style="padding-top:34px;padding-bottom:40px;">
+  <div class="hero-main" style="margin-bottom:26px;">
+    <span class="hero-kicker">COLABORACIÓN CON ESTUDIOS Y PUBLISHERS</span>
+    <h1>Lleva tu juego a la comunidad <span>hispanohablante de Steam</span></h1>
+    <p class="lead">
+      En <strong>Maestro del Pixel</strong> publicamos análisis honestos, detallados y en español de España de videojuegos independientes para PC/Steam.
+      Sumamos <strong>409+ juegos analizados en Curator</strong>, <strong>302+ reseñas completas</strong> y más de <strong>116.000 visualizaciones influenciadas</strong> en Steam.
+    </p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <a class="btn btn-amber" href="#enviar-copia">Enviar copia o clave</a>
+      <a class="btn btn-ghost" href="https://store.steampowered.com/curator/45041832-Maestro-del-Pixel-Pixel-Master/" target="_blank" rel="noopener">Abrir Steam Curator (45041832) &#8599;</a>
+    </div>
+  </div>
+
+  <div class="info-grid">
+    <div class="info-card">
+      <h3>1. Vía recomendada: Steam Curator Connect</h3>
+      <p style="margin-bottom:8px;">Es la vía oficial y más segura para cualquier estudio en Steamworks (cero claves alfanuméricas que puedan filtrarse):</p>
+      <ul class="bullet-list">
+        <li>Entra en tu panel de Steamworks &rarr; <strong>Curator Connect</strong>.</li>
+        <li>Busca <strong>Maestro del Pixel</strong> (Curator ID <code>45041832</code>).</li>
+        <li>Envía la copia directamente a nuestra página para entrar en rotación de análisis.</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h3>2. Código editorial y transparencia</h3>
+      <ul class="bullet-list">
+        <li>Probamos los títulos en PC con tiempo real registrado antes de publicar veredicto.</li>
+        <li>Señalamos siempre de forma transparente cuando una copia procede del estudio.</li>
+        <li>Si un título está en Acceso Anticipado o «Próximamente», adaptamos la crítica de forma constructiva.</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h3>3. Alcance real verificado</h3>
+      <ul class="bullet-list">
+        <li><strong>409+</strong> recomendaciones activas en Steam Curator.</li>
+        <li><strong>103+</strong> seguidores directos y <strong>116K+</strong> impresiones en tienda.</li>
+        <li><strong>233+</strong> votos de utilidad y premios de la comunidad en Steam.</li>
+      </ul>
+    </div>
+  </div>
+
+  <section id="enviar-copia" class="article-section">
+    <h2>✉️ Solicitar cobertura por correo o prensa</h2>
+    <p style="font-size:13.5px;color:var(--muted);margin-bottom:14px;">
+      Si prefieres escribirnos con una Steam Key, nota de prensa o enlaces (PressKit / tráiler), rellena estos campos para abrir tu correo directamente hacia <strong>maestrodelpixel@gmail.com</strong>.
+    </p>
+    <div class="form-grid">
+      <div class="form-field">
+        <label for="devGame">Nombre del juego</label>
+        <input id="devGame" type="text" placeholder="Ej. Los Cuentos de Frox">
+      </div>
+      <div class="form-field">
+        <label for="devAppId">Enlace o AppID en Steam</label>
+        <input id="devAppId" type="text" placeholder="https://store.steampowered.com/app/...">
+      </div>
+      <div class="form-field">
+        <label for="devStudio">Estudio / Publisher</label>
+        <input id="devStudio" type="text" placeholder="Nombre de tu estudio o agencia">
+      </div>
+      <div class="form-field">
+        <label for="devMode">Formato de envío</label>
+        <input id="devMode" type="text" value="Steam Key o Steam Curator Connect">
+      </div>
+    </div>
+    <div class="form-field" style="margin-bottom:14px;">
+      <label for="devMsg">Notas adicionales (opcional)</label>
+      <textarea id="devMsg" rows="3" placeholder="Fecha de lanzamiento, idioma español, detalles o presskit..."></textarea>
+    </div>
+    <button type="button" class="btn btn-primary" onclick="openDevMail()">Abrir correo para Maestro del Pixel &#8599;</button>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container footer-flex">
+    <div>
+      <strong style="color:#fff;">Maestro del Pixel</strong> · Revista digital independiente de análisis en Steam (2026).<br>
+      Contacto editorial y envío de copias: <a href="mailto:maestrodelpixel@gmail.com">maestrodelpixel@gmail.com</a>
+    </div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;">
+      <a href="index.html">Portada</a>
+      <a href="estudios.html">Para Desarrolladores</a>
+      <a href="rss.xml">Feed RSS</a>
+      <a href="https://store.steampowered.com/curator/45041832-Maestro-del-Pixel-Pixel-Master/" target="_blank" rel="noopener">Steam Curator</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+function openDevMail() {
+  const g = document.getElementById('devGame').value.trim() || 'Mi Juego Indie';
+  const a = document.getElementById('devAppId').value.trim() || '-';
+  const s = document.getElementById('devStudio').value.trim() || '-';
+  const m = document.getElementById('devMode').value.trim() || '-';
+  const n = document.getElementById('devMsg').value.trim();
+  const subj = encodeURIComponent('[Review Submission] ' + g + ' - Maestro del Pixel');
+  const body = encodeURIComponent(
+    'Hola Samuel / Maestro del Pixel,\n\n' +
+    'Nos gustaría presentar nuestro juego para valoración y reseña en español:\n' +
+    '- Título: ' + g + '\n' +
+    '- Steam / AppID: ' + a + '\n' +
+    '- Estudio / Publisher: ' + s + '\n' +
+    '- Envío: ' + m + '\n' +
+    (n ? ('\nNotas:\n' + n + '\n') : '') +
+    '\nUn saludo,'
+  );
+  window.location.href = 'mailto:maestrodelpixel@gmail.com?subject=' + subj + '&body=' + body;
+}
+</script>
+</body>
+</html>

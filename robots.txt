@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://minguez31.github.io/maestrodelpixel/sitemap.xml

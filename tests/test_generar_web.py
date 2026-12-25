@@ -1,0 +1,163 @@
+import json
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import generar_web as gw  # noqa: E402
+
+
+SAMPLE_REVIEW = """Personal Racing es una propuesta arcade directa que sorprende desde el primer circuito.
+
+La Experiencia:
+El manejo responde con agilidad en cada curva y los trazados invitan a repetir vueltas.
+La versión 2.0 añade charcos y físicas renovadas.
+
+Lo mejor:
+- Editor de pistas accesible y divertido
+- Buena sensación de velocidad
+
+Puntos a tener en cuenta:
+* En saltos extremos cuesta controlar la recepción
+
+Conclusión:
+Un indie muy honesto para echar partidas rápidas.
+
+Valoración:
+Jugabilidad: ★★★★☆ (Muy divertida)
+Apartado Técnico: ★★★★☆
+Sonido: ★★★☆☆
+
+¡Gracias por leer! Si te ha gustado, síguenos en Maestro del Pixel.
+"""
+
+SAMPLE_RECOMMENDED_HTML = """
+<div class="review_box">
+  <div class="header">A 3 personas les pareció útil esta reseña. A 1 persona le pareció divertida</div>
+  <div class="review_award"></div>
+  <div class="review_award"></div>
+  <div class="title"><a href="https://steamcommunity.com/id/minguez31/recommended/5169750">Recomendado</a></div>
+  <div class="hours">4,5 h registradas</div>
+  <div class="content">Buen arcade indie<div class="postedDate">Publicada el 25 DIC</div></div>
+  <span>El usuario recibió este producto de forma gratuita</span>
+</div>
+"""
+
+
+class TestGenerarWeb(unittest.TestCase):
+    def test_esc_prevents_xss(self):
+        raw = '<script>alert("xss")</script>'
+        escaped = gw.esc(raw)
+        self.assertNotIn("<script>", escaped)
+        self.assertIn("&lt;script&gt;", escaped)
+        self.assertIn("&quot;xss&quot;", escaped)
+
+    def test_clean_html_preserves_breaks(self):
+        html_in = "Hola<br><b>Mundo</b> &amp; Cía"
+        self.assertEqual(gw.clean_html(html_in), "Hola\nMundo & Cía")
+
+    def test_parse_review_sections_structured_and_strips_signature(self):
+        sec = gw.parse_review_sections(SAMPLE_REVIEW)
+        self.assertIn("propuesta arcade directa", sec["intro"])
+        self.assertIn("manejo responde", sec["experience"])
+        self.assertEqual(len(sec["best"]), 2)
+        self.assertEqual(sec["best"][0], "Editor de pistas accesible y divertido")
+        self.assertEqual(sec["consider"], ["En saltos extremos cuesta controlar la recepción"])
+        self.assertEqual(sec["conclusion"], "Un indie muy honesto para echar partidas rápidas.")
+        self.assertEqual(len(sec["ratings"]), 3)
+        self.assertEqual(sec["ratings"][0]["label"], "Jugabilidad")
+        self.assertEqual(sec["ratings"][0]["stars"], 4)
+        self.assertEqual(sec["ratings"][0]["note"], "Muy divertida")
+        self.assertEqual(sec["avg_stars"], 3.7)
+        self.assertNotIn("Gracias por leer", sec["conclusion"])
+
+    def test_parse_review_sections_plain_text(self):
+        sec = gw.parse_review_sections("Primer párrafo.\n\nSegundo párrafo de prueba.")
+        self.assertEqual(sec["intro"], "Primer párrafo.")
+        self.assertEqual(sec["raw_paragraphs"], ["Segundo párrafo de prueba."])
+        self.assertIsNone(sec["avg_stars"])
+
+    def test_parse_recommended_page_extracts_metrics(self):
+        items = gw._parse_recommended_page(SAMPLE_RECOMMENDED_HTML)
+        self.assertEqual(len(items), 1)
+        it = items[0]
+        self.assertEqual(it["appid"], "5169750")
+        self.assertEqual(it["helpful"], 3)
+        self.assertEqual(it["funny"], 1)
+        self.assertEqual(it["awards"], 2)
+        self.assertEqual(it["hours"], 4.5)
+        self.assertEqual(it["verdict"], "Recomendado")
+        self.assertEqual(it["posted_label"], "25 DIC")
+        self.assertTrue(it["received_free"])
+        self.assertIn("Buen arcade indie", it["body_text"])
+
+    def test_parse_es_date_to_iso(self):
+        self.assertEqual(gw._parse_es_date_to_iso("15 de enero de 2025"), "2025-01-15")
+        iso = gw._parse_es_date_to_iso("25 DIC")
+        self.assertRegex(iso, r"^\d{4}-12-25$")
+
+    def test_parse_hours_formats(self):
+        self.assertEqual(gw._parse_hours("1,484.0"), 1484.0)
+        self.assertEqual(gw._parse_hours("1.484,5"), 1484.5)
+        self.assertEqual(gw._parse_hours("4,5"), 4.5)
+
+    def test_render_article_page_valid_json_ld(self):
+        sec = gw.parse_review_sections(SAMPLE_REVIEW)
+        game = {
+            "appid": "5169750",
+            "title": 'Personal "Racing" <2.0>',
+            "developers": ["Didac Studio"],
+            "header_img": "https://example.com/header.jpg",
+            "verdict": "Recomendado",
+            "date_label": "25 DIC",
+            "iso_date": "2026-12-25",
+            "curator_desc": "Corto",
+            "has_full_review": True,
+            "sections": sec,
+            "hours": 4.5,
+            "helpful": 3,
+            "received_free": True,
+            "tags": ["Carreras", "Arcade"],
+        }
+        html_out = gw.render_article_page(game, None, None)
+        self.assertIn('<script type="application/ld+json">', html_out)
+        ld_chunk = html_out.split('<script type="application/ld+json">', 1)[1].split("</script>", 1)[0]
+        ld_data = json.loads(ld_chunk)
+        self.assertEqual(ld_data["@type"], "Review")
+        self.assertEqual(ld_data["itemReviewed"]["name"], 'Personal "Racing" <2.0>')
+        self.assertEqual(ld_data["reviewRating"]["ratingValue"], "3.7")
+        self.assertNotIn('<2.0>', html_out.split("<h1>", 1)[1].split("</h1>", 1)[0])
+
+    def test_build_rss_and_sitemap_valid_xml(self):
+        sec = gw.parse_review_sections(SAMPLE_REVIEW)
+        games = [
+            {
+                "appid": "5169750",
+                "title": "Personal Racing & Friends",
+                "developers": ["Didac"],
+                "header_img": "https://example.com/h.jpg",
+                "verdict": "Recomendado",
+                "iso_date": "2026-12-25",
+                "curator_desc": "Muy entretenido",
+                "sections": sec,
+                "tags": ["Carreras"],
+            }
+        ]
+        rss_xml = gw.build_rss(games)
+        rss_root = ET.fromstring(rss_xml)
+        self.assertEqual(rss_root.tag, "rss")
+        titles = [el.text for el in rss_root.findall("./channel/item/title")]
+        self.assertEqual(titles, ["Personal Racing & Friends — Análisis en Maestro del Pixel"])
+
+        sm_xml = gw.build_sitemap(games)
+        sm_root = ET.fromstring(sm_xml)
+        locs = [el.text for el in sm_root.iter() if el.tag.endswith("loc")]
+        self.assertTrue(any(loc.endswith("/juego/5169750.html") for loc in locs))
+        self.assertTrue(any(loc.endswith("/estudios.html") for loc in locs))
+
+
+if __name__ == "__main__":
+    unittest.main()
