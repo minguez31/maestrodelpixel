@@ -113,12 +113,10 @@ class TestGenerarWeb(unittest.TestCase):
             "developers": ["Didac Studio"],
             "header_img": "https://example.com/header.jpg",
             "verdict": "Recomendado",
-            "date_label": "25 DIC",
-            "iso_date": "2026-12-25",
+            "release_year": "2026",
             "curator_desc": "Corto",
             "has_full_review": True,
             "sections": sec,
-            "hours": 4.5,
             "helpful": 3,
             "received_free": True,
             "tags": ["Carreras", "Arcade"],
@@ -131,6 +129,9 @@ class TestGenerarWeb(unittest.TestCase):
         self.assertEqual(ld_data["itemReviewed"]["name"], 'Personal "Racing" <2.0>')
         self.assertEqual(ld_data["reviewRating"]["ratingValue"], "3.7")
         self.assertNotIn('<2.0>', html_out.split("<h1>", 1)[1].split("</h1>", 1)[0])
+        self.assertNotIn("h registradas", html_out)
+        self.assertNotIn("datePublished", html_out)
+        self.assertIn("Lanzamiento 2026", html_out)
 
     def test_build_rss_and_sitemap_valid_xml(self):
         sec = gw.parse_review_sections(SAMPLE_REVIEW)
@@ -180,12 +181,10 @@ class TestGenerarWeb(unittest.TestCase):
                 "developers": ["Dídac"],
                 "header_img": "https://example.com/h.jpg",
                 "verdict": "Recomendado",
-                "date_label": "25 DIC",
-                "iso_date": "2026-12-25",
+                "release_year": "2026",
                 "curator_desc": "Genial",
                 "has_full_review": True,
                 "sections": sec,
-                "hours": 4.5,
                 "helpful": 2,
                 "funny": 0,
                 "awards": 0,
@@ -196,8 +195,17 @@ class TestGenerarWeb(unittest.TestCase):
         idx_html = gw.render_index_page(games, stats)
         self.assertIn('"@type": "WebSite"', idx_html)
         self.assertIn('id="clearFiltersBtn"', idx_html)
+        self.assertIn('data-mode="editorial"', idx_html)
+        self.assertNotIn("horas jugadas", idx_html.lower())
+        self.assertNotIn("25 DIC", idx_html)
         header_part = idx_html.split('<header class="site-header">', 1)[1].split("</header>", 1)[0]
         self.assertNotIn("rss.xml", header_part)
+
+    def test_editorial_pick_filters_low_and_negative(self):
+        self.assertTrue(gw._is_editorial_pick({"has_full_review": True, "verdict": "Recomendado", "sections": {"avg_stars": 4.1}}))
+        self.assertFalse(gw._is_editorial_pick({"has_full_review": True, "verdict": "No recomendado", "sections": {"avg_stars": 4.5}}))
+        self.assertFalse(gw._is_editorial_pick({"has_full_review": True, "verdict": "Recomendado", "sections": {"avg_stars": 3.2}}))
+        self.assertFalse(gw._is_editorial_pick({"has_full_review": False, "verdict": "Recomendado", "sections": {"avg_stars": 4.5}}))
 
 
 if __name__ == "__main__":

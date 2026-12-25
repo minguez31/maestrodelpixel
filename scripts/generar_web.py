@@ -451,6 +451,33 @@ def render_footer(prefix: str = "") -> str:
 """
 
 
+def _is_editorial_pick(game: dict) -> bool:
+    if not game.get("has_full_review"):
+        return False
+    if "No " in (game.get("verdict") or ""):
+        return False
+    stars = game.get("sections", {}).get("avg_stars")
+    return stars is None or float(stars) >= 3.8
+
+
+def _editorial_rank(game: dict) -> float:
+    stars = float(game.get("sections", {}).get("avg_stars") or 3.6)
+    score = 0.0
+    if game.get("has_full_review"):
+        score += 100.0
+    verdict = game.get("verdict") or ""
+    if "No " in verdict:
+        score -= 90.0
+    elif "Recomendado" in verdict:
+        score += 40.0
+    score += stars * 14.0
+    if stars >= 4.0:
+        score += 18.0
+    score += int(game.get("helpful") or 0) * 6.0 + int(game.get("awards") or 0) * 10.0
+    score -= float(game.get("order_idx") or 0) * 0.06
+    return round(score, 2)
+
+
 def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None) -> str:
     aid = game["appid"]
     title = game["title"]
@@ -512,23 +539,25 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None) ->
     if game.get("received_free"):
         disclosure_html = '<span class="meta-pill" style="border-color:rgba(56,189,248,0.4);color:#7dd3fc;">🎁 Copia facilitada por el estudio para análisis</span>'
 
-    hours_pill = f'<span class="meta-pill">⏱️ {game["hours"]:.1f} h registradas</span>' if game.get("hours", 0) > 0 else ""
+    release_year = str(game.get("release_year") or "").strip()
+    release_pill = f'<span class="meta-pill">🗓️ Lanzamiento {esc(release_year)}</span>' if release_year.isdigit() else ""
     helpful_pill = f'<span class="meta-pill">👍 {game["helpful"]} útiles</span>' if game.get("helpful", 0) > 0 else ""
 
     prev_link = f'<a class="btn btn-ghost btn-sm" href="{prev_g["appid"]}.html">&larr; {esc(prev_g["title"][:32])}</a>' if prev_g else "<span></span>"
     next_link = f'<a class="btn btn-ghost btn-sm" href="{next_g["appid"]}.html">{esc(next_g["title"][:32])} &rarr;</a>' if next_g else "<span></span>"
 
-    ld_rating = f',"reviewRating":{{"@type":"Rating","ratingValue":"{sec["avg_stars"]}","bestRating":"5","worstRating":"1"}}' if sec.get("avg_stars") else ""
-    json_ld = (
-        f'{{"@context":"https://schema.org","@type":"Review",'
-        f'"name":{json.dumps(f"Análisis de {title}", ensure_ascii=False)},'
-        f'"author":{{"@type":"Person","name":"Samuel Mínguez"}},'
-        f'"publisher":{{"@type":"Organization","name":"Maestro del Pixel"}},'
-        f'"datePublished":"{game["iso_date"]}",'
-        f'"reviewBody":{json.dumps((sec.get("intro") or game.get("curator_desc") or "")[:450], ensure_ascii=False)},'
-        f'"itemReviewed":{{"@type":"VideoGame","name":{json.dumps(title, ensure_ascii=False)},"applicationCategory":"Game","operatingSystem":"PC"}}'
-        f'{ld_rating}}}'
-    )
+    ld_obj: dict[str, Any] = {
+        "@context": "https://schema.org",
+        "@type": "Review",
+        "name": f"Análisis de {title}",
+        "author": {"@type": "Person", "name": "Samuel Mínguez"},
+        "publisher": {"@type": "Organization", "name": "Maestro del Pixel"},
+        "reviewBody": (sec.get("intro") or game.get("curator_desc") or "")[:450],
+        "itemReviewed": {"@type": "VideoGame", "name": title, "applicationCategory": "Game", "operatingSystem": "PC"},
+    }
+    if sec.get("avg_stars"):
+        ld_obj["reviewRating"] = {"@type": "Rating", "ratingValue": str(sec["avg_stars"]), "bestRating": "5", "worstRating": "1"}
+    json_ld = json.dumps(ld_obj, ensure_ascii=False)
 
     canonical = f"{SITE_BASE}/juego/{aid}.html"
     og_desc = esc((sec.get("intro") or game.get("curator_desc") or f"Análisis en español de {title}")[:160])
@@ -574,8 +603,7 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None) ->
           <div>
             <div class="meta-pills" style="margin-bottom:10px;">
               <span class="meta-pill {verdict_cls}">{esc(verdict)}</span>
-              <span class="meta-pill">📅 {esc(game.get('date_label') or game['iso_date'])}</span>
-              {hours_pill}
+              {release_pill}
               {helpful_pill}
             </div>
             <h1>{esc(title)}</h1>
@@ -645,7 +673,7 @@ def render_estudios_page(stats: dict) -> str:
 <meta property="og:site_name" content="Maestro del Pixel">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Envía tu juego — Maestro del Pixel (Para Estudios y Publishers)">
-<meta property="og:description" content="Solicita cobertura en español con análisis honesto, horas reales y Steam Curator Connect (409+ juegos analizados).">
+<meta property="og:description" content="Solicita cobertura en español con análisis detallados, opinión honesta y publicación permanente vía web o Steam Curator Connect.">
 <meta property="og:image" content="{SITE_BASE}/assets/logo.png">
 <meta property="og:url" content="{SITE_BASE}/estudios.html">
 <meta name="twitter:card" content="summary_large_image">
@@ -684,7 +712,7 @@ def render_estudios_page(stats: dict) -> str:
     <div class="info-card">
       <h3>2. Código editorial y transparencia</h3>
       <ul class="bullet-list">
-        <li>Probamos los títulos en PC con tiempo real registrado antes de publicar veredicto.</li>
+        <li>Analizamos cada título en profundidad en PC antes de publicar nuestro veredicto editorial.</li>
         <li>Indicamos siempre con total transparencia cuando una copia procede del estudio.</li>
         <li>Si un título está en Acceso Anticipado o «Próximamente», adaptamos la crítica de forma constructiva.</li>
       </ul>
@@ -868,24 +896,25 @@ def render_estudios_page(stats: dict) -> str:
 
 
 def render_index_page(games: list[dict], stats: dict) -> str:
-    featured = next((g for g in games if g["has_full_review"]), games[0] if games else None)
+    editorial_picks = sorted([g for g in games if _is_editorial_pick(g)], key=_editorial_rank, reverse=True)
+    featured = editorial_picks[0] if editorial_picks else (next((g for g in games if g["has_full_review"]), games[0] if games else None))
     feat_html = ""
     if featured:
         f_sec = featured["sections"]
         f_score = f"⭐ {f_sec['avg_stars']:.1f}/5" if f_sec.get("avg_stars") else esc(featured["verdict"])
         f_excerpt = esc((f_sec.get("intro") or featured.get("curator_desc") or "")[:200])
+        f_tags = " · ".join(featured.get("tags", [])[:2])
         feat_html = f"""
       <div class="spotlight">
         <div class="spotlight-img-wrap">
-          <img src="{esc(featured['header_img'])}" alt="{esc(featured['title'])}">
-          <span class="spotlight-badge">🔥 Último análisis destacado · {f_score}</span>
+          <img src="{esc(featured['header_img'])}" alt="{esc(featured['title'])}" onerror="this.onerror=null;this.src='https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{featured['appid']}/header.jpg';">
+          <span class="spotlight-badge">🔥 Análisis destacado · {f_score}</span>
         </div>
         <div class="spotlight-body">
           <h2 class="spotlight-title"><a href="juego/{featured['appid']}.html">{esc(featured['title'])}</a></h2>
           <div class="spotlight-meta">
-            <span>📅 {esc(featured.get('date_label') or featured['iso_date'])}</span>
-            {f'<span>⏱️ {featured["hours"]:.1f} h</span>' if featured.get("hours", 0) > 0 else ''}
-            <span>🏢 {esc(', '.join(featured.get('developers') or []) or 'Indie')}</span>
+            <span>🏢 {esc(', '.join(featured.get('developers') or []) or 'Estudio Indie')}</span>
+            {f'<span>🎮 {esc(f_tags)}</span>' if f_tags else ''}
           </div>
           <p class="spotlight-excerpt">{f_excerpt}</p>
           <div style="margin-top:auto;display:flex;gap:8px;flex-wrap:wrap;">
@@ -895,37 +924,45 @@ def render_index_page(games: list[dict], stats: dict) -> str:
         </div>
       </div>"""
 
-    # Top etiquetas dinámicas reales para chips de filtro
+    # Top etiquetas dinámicas reales para chips de filtro (solo desde picks curados para mantener coherencia visual)
+    tag_source = editorial_picks or games
     tag_counts: dict[str, int] = {}
-    for g in games:
+    for g in tag_source:
         for t in g.get("tags", []):
             tag_counts[t] = tag_counts.get(t, 0) + 1
     top_tags = [k for k, _ in sorted(tag_counts.items(), key=lambda x: (-x[1], x[0]))[:10]]
     tag_chips = "".join(f'<button type="button" class="chip" data-tag="{esc(t)}">{esc(t)}</button>' for t in top_tags)
 
-    # Top comunidad cards (los 4 con más votos útiles / premios)
+    # Top comunidad cards (los 4 con más votos útiles / premios y reseña cuidada)
     top_comm = sorted(
-        [g for g in games if g.get("helpful", 0) + g.get("awards", 0) > 0],
-        key=lambda g: (g.get("helpful", 0) * 2 + g.get("awards", 0) * 3 + g.get("funny", 0)),
+        [g for g in games if (g.get("helpful", 0) + g.get("awards", 0) > 0) and "No " not in (g.get("verdict") or "")],
+        key=lambda g: (g.get("helpful", 0) * 2 + g.get("awards", 0) * 3 + g.get("funny", 0) + (5 if g.get("has_full_review") else 0)),
         reverse=True,
     )[:4]
     top_comm_cards = ""
     for tc in top_comm:
+        tc_stars = tc["sections"].get("avg_stars")
+        tc_dev = (tc.get("developers") or ["Estudio Indie"])[0]
+        tc_badge = f'<span class="card-score">★ {tc_stars:.1f}</span>' if tc_stars else ""
         top_comm_cards += f"""
         <div class="card">
           <div class="card-media">
-            <a href="juego/{tc['appid']}.html"><img src="{esc(tc['header_img'])}" alt="{esc(tc['title'])}" loading="lazy"></a>
-            <span class="card-verdict verdict-rec">👍 {tc['helpful']} útiles · 🏆 {tc['awards']}</span>
+            <a href="juego/{tc['appid']}.html"><img src="{esc(tc['header_img'])}" alt="{esc(tc['title'])}" loading="lazy" onerror="this.onerror=null;this.src='https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{tc['appid']}/header.jpg';"></a>
+            <span class="card-verdict verdict-rec">👍 {tc['helpful']} útiles{f" · 🏆 {tc['awards']}" if tc.get('awards') else ""}</span>
+            {tc_badge}
           </div>
           <div class="card-body">
             <h3 class="card-title"><a href="juego/{tc['appid']}.html">{esc(tc['title'])}</a></h3>
+            <div class="card-sub"><span>🏢 {esc(tc_dev)}</span></div>
             <p class="card-desc">{esc((tc['sections'].get('intro') or tc.get('curator_desc') or '')[:140])}</p>
             <div class="card-foot">
-              <span class="stat-mini">⏱️ {tc['hours']:.1f}h</span>
+              <span class="stat-mini">{esc(tc.get('tags', ['Indie'])[0] if tc.get('tags') else 'Indie')}</span>
               <a href="juego/{tc['appid']}.html">Leer reseña &rarr;</a>
             </div>
           </div>
         </div>"""
+
+    ed_count = len(editorial_picks)
 
     site_ld = json.dumps(
         {
@@ -973,7 +1010,7 @@ def render_index_page(games: list[dict], stats: dict) -> str:
         <span class="hero-kicker">REVISTA INDEPENDIENTE · STEAM CURATOR #45041832</span>
         <h1>Análisis reales de <span>videojuegos indie</span> en español</h1>
         <p class="lead">
-          Descubrimos joyas ocultas, simuladores peculiares, rol táctico y aventuras independientes en Steam con críticas constructivas, horas reales jugadas y cero notas compradas.
+          Descubrimos joyas ocultas, simuladores peculiares, rol táctico y aventuras independientes en Steam con análisis profundos, opinión honesta y cero notas compradas.
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#catalogo">Explorar {stats['total_curator']} análisis</a>
@@ -1015,24 +1052,24 @@ def render_index_page(games: list[dict], stats: dict) -> str:
 </section>
 
 <section id="catalogo" class="container">
-  <h2 style="font-family:'Space Grotesk',sans-serif;font-size:24px;color:#fff;margin-bottom:6px;">📚 Catálogo completo de análisis</h2>
-  <p style="font-size:13.5px;color:var(--muted);margin-bottom:12px;">Sincronizado automáticamente con Steam Curator y nuestras reseñas de comunidad.</p>
+  <h2 style="font-family:'Space Grotesk',sans-serif;font-size:24px;color:#fff;margin-bottom:6px;">📚 Análisis y reseñas seleccionadas</h2>
+  <p style="font-size:13.5px;color:var(--muted);margin-bottom:12px;">Mostramos por defecto nuestra selección editorial mejor valorada; también puedes explorar el archivo histórico completo.</p>
 
   <div class="controls-bar">
     <div class="controls-top">
       <input id="qInput" class="search-input" type="search" placeholder="Buscar por juego, estudio o etiqueta (ej. RPG, Rol, Roguelike)...">
       <select id="sortSelect" class="select-input">
-        <option value="recent">🕒 Más recientes primero</option>
+        <option value="editorial">✨ Selección editorial</option>
         <option value="rating">⭐ Mejor puntuados (★)</option>
         <option value="helpful">👍 Más útiles en comunidad</option>
-        <option value="hours">⏱️ Más horas jugadas</option>
+        <option value="recent">🆕 Más recientes en catálogo</option>
       </select>
     </div>
     <div class="chips-row" id="modeChips">
-      <button type="button" class="chip amber active" data-mode="all">Todos ({len(games)})</button>
-      <button type="button" class="chip amber" data-mode="full">Análisis completos ({stats['total_full']})</button>
-      <button type="button" class="chip amber" data-mode="top">Con votos comunidad</button>
-      <button type="button" class="chip amber" data-mode="free">Copias de estudio</button>
+      <button type="button" class="chip amber active" data-mode="editorial">⭐ Selección Editorial ({ed_count})</button>
+      <button type="button" class="chip amber" data-mode="full">📝 Análisis completos ({stats['total_full']})</button>
+      <button type="button" class="chip amber" data-mode="top">🏆 Top Comunidad</button>
+      <button type="button" class="chip amber" data-mode="all">📚 Archivo completo ({len(games)})</button>
     </div>
     <div class="chips-row" id="tagChips">
       <button type="button" class="chip active" data-tag="">Todos los géneros</button>
@@ -1059,7 +1096,7 @@ def render_index_page(games: list[dict], stats: dict) -> str:
 <script>
 (function() {{
   let allItems = [];
-  let state = {{ q: '', mode: 'all', tag: '', sort: 'recent', limit: 24 }};
+  let state = {{ q: '', mode: 'editorial', tag: '', sort: 'editorial', limit: 24 }};
   const grid = document.getElementById('grid');
   const countEl = document.getElementById('resultsCount');
   const moreBtn = document.getElementById('loadMoreBtn');
@@ -1070,12 +1107,12 @@ def render_index_page(games: list[dict], stats: dict) -> str:
 
   function render() {{
     const q = state.q.trim().toLowerCase();
-    const hasFilter = Boolean(q || state.mode !== 'all' || state.tag);
+    const hasFilter = Boolean(q || state.mode !== 'editorial' || state.tag);
     if (clearBtn) clearBtn.style.display = hasFilter ? 'inline-flex' : 'none';
     let list = allItems.filter(it => {{
+      if (state.mode === 'editorial' && !it.ed_pick) return false;
       if (state.mode === 'full' && !it.has_full) return false;
       if (state.mode === 'top' && (it.helpful + it.awards) <= 0) return false;
-      if (state.mode === 'free' && !it.received_free) return false;
       if (state.tag && !(it.tags || []).includes(state.tag)) return false;
       if (q) {{
         const hay = (it.title + ' ' + (it.devs || []).join(' ') + ' ' + (it.tags || []).join(' ') + ' ' + (it.excerpt || '')).toLowerCase();
@@ -1088,10 +1125,10 @@ def render_index_page(games: list[dict], stats: dict) -> str:
       list.sort((a, b) => (b.avg_stars || 0) - (a.avg_stars || 0) || (b.helpful - a.helpful) || (a.order_idx - b.order_idx));
     }} else if (state.sort === 'helpful') {{
       list.sort((a, b) => (b.helpful*2 + b.awards*3 + b.funny) - (a.helpful*2 + a.awards*3 + a.funny) || (a.order_idx - b.order_idx));
-    }} else if (state.sort === 'hours') {{
-      list.sort((a, b) => (b.hours || 0) - (a.hours || 0) || (a.order_idx - b.order_idx));
-    }} else {{
+    }} else if (state.sort === 'recent') {{
       list.sort((a, b) => a.order_idx - b.order_idx);
+    }} else {{
+      list.sort((a, b) => (b.ed_rank || 0) - (a.ed_rank || 0) || (a.order_idx - b.order_idx));
     }}
 
     countEl.textContent = `Mostrando ${{Math.min(state.limit, list.length)}} de ${{list.length}} títulos`;
@@ -1102,10 +1139,7 @@ def render_index_page(games: list[dict], stats: dict) -> str:
       const scoreBadge = it.avg_stars ? `<span class="card-score">★ ${{Number(it.avg_stars).toFixed(1)}}</span>` : '';
       const devStr = (it.devs && it.devs.length) ? it.devs[0] : 'Estudio Indie';
       const tagsHtml = (it.tags || []).slice(0, 3).map(t => `<span class="tag-pill">${{escH(t)}}</span>`).join('');
-      const miniStat = [
-        it.hours > 0 ? `⏱️ ${{Number(it.hours).toFixed(1)}}h` : '',
-        it.helpful > 0 ? `👍 ${{it.helpful}}` : ''
-      ].filter(Boolean).join(' · ') || escH(it.date_label || 'Steam');
+      const miniStat = it.helpful > 0 ? `👍 ${{it.helpful}} útiles` : (it.release_year ? `🗓️ ${{escH(it.release_year)}}` : (it.has_full ? 'Análisis completo' : 'Ficha Steam'));
 
       return `<article class="card">
         <div class="card-media">
@@ -1117,7 +1151,6 @@ def render_index_page(games: list[dict], stats: dict) -> str:
           <h3 class="card-title"><a href="juego/${{it.appid}}.html">${{escH(it.title)}}</a></h3>
           <div class="card-sub">
             <span>🏢 ${{escH(devStr)}}</span>
-            ${{it.date_label ? `<span>· ${{escH(it.date_label)}}</span>` : ''}}
           </div>
           <p class="card-desc">${{escH(it.excerpt)}}</p>
           <div class="tags-row">${{tagsHtml}}</div>
@@ -1137,9 +1170,9 @@ def render_index_page(games: list[dict], stats: dict) -> str:
   moreBtn.addEventListener('click', () => {{ state.limit += 24; render(); }});
   if (clearBtn) {{
     clearBtn.addEventListener('click', () => {{
-      state = {{ q: '', mode: 'all', tag: '', sort: 'recent', limit: 24 }};
+      state = {{ q: '', mode: 'editorial', tag: '', sort: 'editorial', limit: 24 }};
       qInput.value = '';
-      sortSelect.value = 'recent';
+      sortSelect.value = 'editorial';
       document.querySelectorAll('#modeChips .chip').forEach((x, idx) => x.classList.toggle('active', idx === 0));
       document.querySelectorAll('#tagChips .chip').forEach((x, idx) => x.classList.toggle('active', idx === 0));
       render();
@@ -1259,7 +1292,7 @@ def build_sitemap(games: list[dict]) -> str:
         f"  <url><loc>{SITE_BASE}/estudios.html</loc><lastmod>{today}</lastmod><priority>0.8</priority></url>",
     ]
     for g in games:
-        urls.append(f"  <url><loc>{SITE_BASE}/juego/{g['appid']}.html</loc><lastmod>{g['iso_date']}</lastmod><priority>0.7</priority></url>")
+        urls.append(f"  <url><loc>{SITE_BASE}/juego/{g['appid']}.html</loc><priority>0.7</priority></url>")
     return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(urls) + "\n</urlset>\n"
 
 
@@ -1293,30 +1326,30 @@ def generate_site() -> dict[str, Any]:
         tags = meta.get("tags") or [tag_map[t] for t in c.get("tag_ids", []) if t in tag_map and tag_map[t] != "Indie"][:5]
         body_text = ur.get("body_text", "")
         sections = parse_review_sections(body_text) if body_text else parse_review_sections("")
-        iso_date = _parse_es_date_to_iso(c.get("date_label") or ur.get("posted_label") or "")
+        rel_str = str(meta.get("release_str") or "")
+        rel_year = rel_str[-4:] if len(rel_str) >= 4 and rel_str[-4:].isdigit() else ""
 
-        games.append(
-            {
-                "appid": aid,
-                "order_idx": idx,
-                "title": meta.get("name") or c["title"],
-                "developers": meta.get("developers") or [],
-                "publishers": meta.get("publishers") or [],
-                "header_img": meta.get("header_img") or c.get("img_small") or f"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{aid}/header.jpg",
-                "verdict": ur.get("verdict") or c["verdict"],
-                "date_label": c.get("date_label") or ur.get("posted_label") or "",
-                "iso_date": iso_date,
-                "curator_desc": c.get("curator_desc") or "",
-                "has_full_review": bool(body_text),
-                "sections": sections,
-                "hours": float(ur.get("hours") or 0.0),
-                "helpful": int(ur.get("helpful") or 0),
-                "funny": int(ur.get("funny") or 0),
-                "awards": int(ur.get("awards") or 0),
-                "received_free": bool(c.get("received_free") or ur.get("received_free")),
-                "tags": tags,
-            }
-        )
+        game_item = {
+            "appid": aid,
+            "order_idx": idx,
+            "title": meta.get("name") or c["title"],
+            "developers": meta.get("developers") or [],
+            "publishers": meta.get("publishers") or [],
+            "header_img": meta.get("header_img") or c.get("img_small") or f"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{aid}/header.jpg",
+            "verdict": ur.get("verdict") or c["verdict"],
+            "release_year": rel_year,
+            "curator_desc": c.get("curator_desc") or "",
+            "has_full_review": bool(body_text),
+            "sections": sections,
+            "helpful": int(ur.get("helpful") or 0),
+            "funny": int(ur.get("funny") or 0),
+            "awards": int(ur.get("awards") or 0),
+            "received_free": bool(c.get("received_free") or ur.get("received_free")),
+            "tags": tags,
+        }
+        game_item["ed_pick"] = _is_editorial_pick(game_item)
+        game_item["ed_rank"] = _editorial_rank(game_item)
+        games.append(game_item)
 
     full_count = sum(1 for g in games if g["has_full_review"])
     helpful_total = sum(g["helpful"] for g in games)
@@ -1328,7 +1361,7 @@ def generate_site() -> dict[str, Any]:
         "updated_str": datetime.datetime.now(datetime.timezone.utc).strftime("%d/%m/%Y %H:%M UTC"),
     }
 
-    # Guardar índice JSON compacto para index.html
+    # Guardar índice JSON compacto para index.html (sin horas jugadas ni fechas de reseña)
     json_items = [
         {
             "appid": g["appid"],
@@ -1337,15 +1370,15 @@ def generate_site() -> dict[str, Any]:
             "devs": g["developers"],
             "header_img": g["header_img"],
             "verdict": g["verdict"],
-            "date_label": g["date_label"],
+            "release_year": g["release_year"],
             "has_full": g["has_full_review"],
+            "ed_pick": g["ed_pick"],
+            "ed_rank": g["ed_rank"],
             "avg_stars": g["sections"].get("avg_stars"),
             "excerpt": (g["sections"].get("intro") or g["curator_desc"])[:175],
-            "hours": g["hours"],
             "helpful": g["helpful"],
             "funny": g["funny"],
             "awards": g["awards"],
-            "received_free": g["received_free"],
             "tags": g["tags"],
         }
         for g in games
