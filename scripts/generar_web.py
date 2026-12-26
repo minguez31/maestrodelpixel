@@ -1419,6 +1419,44 @@ def build_sitemap(games: list[dict]) -> str:
     return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(urls) + "\n</urlset>\n"
 
 
+def render_404_page() -> str:
+    return f"""<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Página no encontrada — Maestro del Pixel</title>
+<meta name="robots" content="noindex,follow">
+<link rel="icon" type="image/x-icon" href="{SITE_BASE}/assets/favicon.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="{SITE_BASE}/assets/favicon-32x32.png">
+<link rel="stylesheet" href="{SITE_BASE}/assets/style.css">
+<script>
+(function() {{
+  const p = window.location.pathname || '';
+  if (/(%20|\\s)+$/i.test(p)) {{
+    window.location.replace('{SITE_BASE}/');
+  }}
+}})();
+</script>
+</head>
+<body>
+<main class="container" style="min-height:80vh;display:flex;align-items:center;justify-content:center;padding:40px 20px;">
+  <div class="hero-main" style="max-width:620px;text-align:center;">
+    <span class="hero-kicker" style="margin-inline:auto;">ERROR 404 · MAESTRO DEL PIXEL</span>
+    <h1 style="font-size:32px;">No hemos encontrado esa página</h1>
+    <p class="lead" style="margin-inline:auto;">
+      Es posible que el enlace tuviera un espacio al final o haya cambiado. Puedes volver directamente al catálogo editorial o al portal para estudios.
+    </p>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+      <a class="btn btn-primary" href="{SITE_BASE}/">Ir a la portada</a>
+      <a class="btn btn-amber" href="{SITE_BASE}/estudios.html">Para Estudios</a>
+    </div>
+  </div>
+</main>
+</body>
+</html>"""
+
+
 def generate_site() -> dict[str, Any]:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     JUEGO_DIR.mkdir(parents=True, exist_ok=True)
@@ -1517,6 +1555,7 @@ def generate_site() -> dict[str, Any]:
 
     (ROOT_DIR / "index.html").write_text(render_index_page(games, stats), encoding="utf-8")
     (ROOT_DIR / "estudios.html").write_text(render_estudios_page(stats), encoding="utf-8")
+    (ROOT_DIR / "404.html").write_text(render_404_page(), encoding="utf-8")
     (ROOT_DIR / "rss.xml").write_text(build_rss(games), encoding="utf-8")
     (ROOT_DIR / "rss.xsl").write_text(build_rss_xsl(), encoding="utf-8")
     (ROOT_DIR / "site.webmanifest").write_text(build_manifest(), encoding="utf-8")

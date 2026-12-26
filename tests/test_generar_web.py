@@ -144,6 +144,9 @@ class TestGenerarWeb(unittest.TestCase):
         self.assertEqual([g["appid"] for g in found], ["2"])
         mf = json.loads(gw.build_manifest())
         self.assertEqual(mf["short_name"], "Maestro del Pixel")
+        p404 = gw.render_404_page()
+        self.assertIn("window.location.replace", p404)
+        self.assertIn("No hemos encontrado esa página", p404)
 
     def test_build_rss_and_sitemap_valid_xml(self):
         sec = gw.parse_review_sections(SAMPLE_REVIEW)
