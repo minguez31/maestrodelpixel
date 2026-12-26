@@ -311,16 +311,44 @@ def enrich_games_metadata(appids: list[str], cache: dict[str, dict], tag_map: di
             pass
 
 
+def _split_into_paragraphs(text: str, max_chars: int = 340) -> list[str]:
+    """Divide texto continuo en párrafos respirables sin romper frases."""
+    raw_blocks = [re.sub(r"\s+", " ", b).strip() for b in re.split(r"\n+", (text or "").strip()) if b.strip()]
+    out: list[str] = []
+    for block in raw_blocks:
+        if len(block) <= max_chars:
+            out.append(block)
+            continue
+        sentences = re.split(r"(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¡¿\"«])", block)
+        if len(sentences) <= 1:
+            out.append(block)
+            continue
+        buf: list[str] = []
+        buf_len = 0
+        for s in sentences:
+            if buf and (buf_len + len(s) > max_chars or len(buf) >= 3):
+                out.append(" ".join(buf))
+                buf = [s]
+                buf_len = len(s)
+            else:
+                buf.append(s)
+                buf_len += len(s) + 1
+        if buf:
+            out.append(" ".join(buf))
+    return out
+
+
 def parse_review_sections(body_text: str) -> dict[str, Any]:
-    """Divide la reseña completa en secciones limpias y extrae estrellas ★ reales."""
+    """Divide cualquier época de reseña en secciones homogéneas y limpias."""
     txt = (body_text or "").strip()
-    # Retirar firma final repetitiva para evitar duplicarla en cada artículo web
-    txt = re.sub(
+    # Retirar despedidas, postdatas promocionales y URLs finales repetitivas
+    for tail_pat in (
         r"\n*¡?Gracias por leer!.*$",
-        "",
-        txt,
-        flags=re.DOTALL | re.IGNORECASE,
-    ).strip()
+        r"\n*(?:PS|P\.D\.|PD)\s*:?\s*(?:Primero que nada|Muchas gracias).*$",
+        r"\n*Si te ha gustado mi opini[oó]n,?\s*no olvides visitar.*$",
+        r"\n*https?://store\.steampowered\.com/curator/\S+.*$",
+    ):
+        txt = re.sub(tail_pat, "", txt, flags=re.DOTALL | re.IGNORECASE).strip()
 
     headers = [
         ("experience", r"La Experiencia\s*:"),
@@ -344,16 +372,18 @@ def parse_review_sections(body_text: str) -> dict[str, Any]:
         "conclusion": "",
         "ratings": [],
         "avg_stars": None,
+        "language_note": "",
         "raw_paragraphs": [],
     }
 
     if not found:
-        paras = [p.strip() for p in re.split(r"\n{2,}", txt) if p.strip()]
+        paras = _split_into_paragraphs(txt)
         sections["intro"] = paras[0] if paras else txt
         sections["raw_paragraphs"] = paras[1:] if len(paras) > 1 else []
         return sections
 
-    sections["intro"] = txt[: found[0][0]].strip()
+    lead_txt = txt[: found[0][0]].strip()
+    sections["intro"] = lead_txt
     for idx, (_, end_pos, key) in enumerate(found):
         next_start = found[idx + 1][0] if idx + 1 < len(found) else len(txt)
         chunk = txt[end_pos:next_start].strip()
@@ -369,7 +399,14 @@ def parse_review_sections(body_text: str) -> dict[str, Any]:
                 line = l.strip()
                 if not line:
                     continue
-                sm = re.search(r"(★+☆*)", line)
+                if re.match(r"^(?:aspecto\s+puntuaci[oó]n|aspecto|puntuaci[oó]n|saludos|maestro del pixel)$", line, re.I):
+                    continue
+                lang_m = re.match(r"^(?:🗣️\s*)?Idioma\s*:\s*(.+)$", line, re.I)
+                if lang_m:
+                    if not sections["language_note"]:
+                        sections["language_note"] = lang_m.group(1).strip()
+                    continue
+                sm = re.search(r"([★☆]{3,5})", line)
                 if sm:
                     stars_str = sm.group(1)
                     filled = stars_str.count("★")
@@ -379,11 +416,18 @@ def parse_review_sections(body_text: str) -> dict[str, Any]:
                     note_m = re.match(r"^\((.*)\)$", after)
                     note = note_m.group(1) if note_m else after
                     ratings.append({"label": before, "stars": filled, "stars_str": stars_str, "note": note})
-                else:
-                    ratings.append({"label": line, "stars": 0, "stars_str": "", "note": ""})
             sections["ratings"] = ratings
             if star_vals:
                 sections["avg_stars"] = round(sum(star_vals) / len(star_vals), 1)
+
+    # Si no tenía cabecera "La Experiencia:" pero el bloque inicial es largo (reseñas intermedias),
+    # dividirlo en introducción + párrafos de Análisis para que mantenga el mismo diseño uniforme
+    if not sections["experience"] and not sections["raw_paragraphs"] and lead_txt:
+        lead_paras = _split_into_paragraphs(lead_txt)
+        if len(lead_paras) > 1:
+            sections["intro"] = lead_paras[0]
+            sections["raw_paragraphs"] = lead_paras[1:]
+
     return sections
 
 
@@ -545,15 +589,20 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None, re
           <span style="font-size:12px;color:#fde68a;font-weight:600;">Valoración media<br>Maestro del Pixel</span>
         </div>"""
 
-    # Cuerpo estructurado
+    # Cuerpo estructurado y homogéneo para todas las épocas de reseñas
     body_blocks = []
     if sec.get("intro"):
-        body_blocks.append(f'<section class="article-section"><p style="font-size:16.5px;color:#f8fafc;">{esc(sec["intro"])}</p></section>')
+        intro_paras = "".join(
+            f'<p style="font-size:16px;color:#f8fafc;">{esc(p)}</p>'
+            for p in _split_into_paragraphs(sec["intro"])
+        )
+        body_blocks.append(f'<section class="article-section">{intro_paras}</section>')
     if sec.get("experience"):
-        body_blocks.append(f'<section class="article-section"><h2>🎮 La Experiencia</h2><p>{esc(sec["experience"]).replace(chr(10), "</p><p>")}</p></section>')
+        exp_paras = "".join(f"<p>{esc(p)}</p>" for p in _split_into_paragraphs(sec["experience"]))
+        body_blocks.append(f'<section class="article-section"><h2>🎮 La Experiencia</h2>{exp_paras}</section>')
     if sec.get("raw_paragraphs"):
         paras_html = "".join(f"<p>{esc(p)}</p>" for p in sec["raw_paragraphs"])
-        body_blocks.append(f'<section class="article-section"><h2>📝 Análisis</h2>{paras_html}</section>')
+        body_blocks.append(f'<section class="article-section"><h2>🎮 Análisis en detalle</h2>{paras_html}</section>')
 
     if sec.get("best") or sec.get("consider"):
         best_li = "".join(f"<li>{esc(x)}</li>" for x in sec.get("best", []))
@@ -566,7 +615,8 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None, re
         )
 
     if sec.get("conclusion"):
-        body_blocks.append(f'<section class="article-section"><h2>🏁 Conclusión</h2><p>{esc(sec["conclusion"])}</p></section>')
+        conc_paras = "".join(f"<p>{esc(p)}</p>" for p in _split_into_paragraphs(sec["conclusion"]))
+        body_blocks.append(f'<section class="article-section"><h2>🏁 Conclusión</h2>{conc_paras}</section>')
 
     if sec.get("ratings"):
         bars = []
@@ -576,7 +626,7 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None, re
                 f'<div class="rating-row">'
                 f'<div class="rating-top"><span class="rating-lbl">{esc(rt["label"])}</span>'
                 f'<span class="rating-stars">{esc(rt["stars_str"])}</span></div>'
-                + (f'<div class="rating-track"><div class="rating-fill" style="width:{pct}%;"></div></div>' if rt["stars"] else "")
+                + (f'<div class="rating-track"><div class="rating-fill" style="width:{pct}%;"></div></div>' if rt.get("stars_str") else "")
                 + (f'<div class="rating-note">{esc(rt["note"])}</div>' if rt["note"] else "")
                 + "</div>"
             )
@@ -592,6 +642,7 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None, re
     release_year = str(game.get("release_year") or "").strip()
     release_pill = f'<span class="meta-pill">🗓️ Lanzamiento {esc(release_year)}</span>' if release_year.isdigit() else ""
     helpful_pill = f'<span class="meta-pill">👍 {game["helpful"]} útiles</span>' if game.get("helpful", 0) > 0 else ""
+    lang_pill = f'<span class="meta-pill">🗣️ {esc(sec["language_note"])}</span>' if sec.get("language_note") else ""
 
     prev_link = f'<a class="btn btn-ghost btn-sm" href="{prev_g["appid"]}.html">&larr; {esc(prev_g["title"][:32])}</a>' if prev_g else "<span></span>"
     next_link = f'<a class="btn btn-ghost btn-sm" href="{next_g["appid"]}.html">{esc(next_g["title"][:32])} &rarr;</a>' if next_g else "<span></span>"
@@ -627,7 +678,7 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None, re
                 f'<div class="card-foot"><span class="stat-mini">{esc(rg.get("tags", ["Indie"])[0] if rg.get("tags") else "Indie")}</span><a href="{rg["appid"]}.html">Leer análisis &rarr;</a></div>'
                 f'</div></div>'
             )
-        related_html = f'<section class="related-wrap"><h2 class="related-title">🎮 Otros análisis recomendados similares</h2><div class="reviews-grid">{"".join(rel_cards)}</div></section>'
+        related_html = f'<section class="related-wrap"><h2 class="related-title">🎮 Otros análisis recomendados similares</h2><div class="related-grid">{"".join(rel_cards)}</div></section>'
 
     return f"""<!DOCTYPE html>
 <html lang="es">
@@ -673,6 +724,7 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None, re
               <span class="meta-pill {verdict_cls}">{esc(verdict)}</span>
               {release_pill}
               {helpful_pill}
+              {lang_pill}
             </div>
             <h1>{esc(title)}</h1>
             <p style="font-size:13px;color:var(--muted);margin-top:6px;">Estudio: <strong style="color:#e2e8f0;">{esc(devs)}</strong></p>

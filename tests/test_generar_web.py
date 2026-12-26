@@ -81,6 +81,27 @@ class TestGenerarWeb(unittest.TestCase):
         self.assertEqual(sec["raw_paragraphs"], ["Segundo párrafo de prueba."])
         self.assertIsNone(sec["avg_stars"])
 
+    def test_parse_review_sections_legacy_table_ps_and_long_block(self):
+        legacy = (
+            "Primera frase interesante sobre un juego indie. Segunda frase del resumen. "
+            "Tercera frase que ya cuenta las mecánicas en profundidad y con bastante detalle. "
+            "Cuarta frase sobre los niveles, enemigos y ritmo de la partida.\n\n"
+            "Valoración:\n"
+            "Aspecto Puntuación\n"
+            "Jugabilidad ★★★★☆\n"
+            "Sonido ☆☆☆☆☆\n"
+            "🗣️ Idioma: Textos en Español\n"
+            "PS: Primero que nada, muchos gracias al desarrollador por proporcionarnos la clave.\n"
+            "https://store.steampowered.com/curator/45041832-Maestro-del-Pixel-Pixel-Master/"
+        )
+        sec = gw.parse_review_sections(legacy)
+        self.assertEqual(sec["language_note"], "Textos en Español")
+        self.assertEqual([r["label"] for r in sec["ratings"]], ["Jugabilidad", "Sonido"])
+        self.assertEqual([r["stars"] for r in sec["ratings"]], [4, 0])
+        self.assertEqual(sec["avg_stars"], 2.0)
+        self.assertNotIn("Aspecto", str(sec["ratings"]))
+        self.assertNotIn("Primero que nada", sec["intro"] + " ".join(sec["raw_paragraphs"]))
+
     def test_parse_recommended_page_extracts_metrics(self):
         items = gw._parse_recommended_page(SAMPLE_RECOMMENDED_HTML)
         self.assertEqual(len(items), 1)
