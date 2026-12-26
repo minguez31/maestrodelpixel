@@ -132,6 +132,8 @@ class TestGenerarWeb(unittest.TestCase):
         self.assertNotIn("h registradas", html_out)
         self.assertNotIn("datePublished", html_out)
         self.assertIn("Lanzamiento 2026", html_out)
+        self.assertIn('../assets/favicon.ico', html_out)
+        self.assertIn('../assets/logo-nav.png', html_out)
 
     def test_build_rss_and_sitemap_valid_xml(self):
         sec = gw.parse_review_sections(SAMPLE_REVIEW)
@@ -198,6 +200,10 @@ class TestGenerarWeb(unittest.TestCase):
         self.assertIn('data-mode="editorial"', idx_html)
         self.assertNotIn("horas jugadas", idx_html.lower())
         self.assertNotIn("25 DIC", idx_html)
+        self.assertIn('assets/favicon.ico', idx_html)
+        self.assertIn('assets/favicon-32x32.png', idx_html)
+        self.assertIn('assets/apple-touch-icon.png', idx_html)
+        self.assertIn('assets/logo-nav.png', idx_html)
         header_part = idx_html.split('<header class="site-header">', 1)[1].split("</header>", 1)[0]
         self.assertNotIn("rss.xml", header_part)
 

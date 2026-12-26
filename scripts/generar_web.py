@@ -408,12 +408,21 @@ def _parse_es_date_to_iso(lbl: str) -> str:
     return datetime.date.today().isoformat()
 
 
+def render_favicon_links(prefix: str = "") -> str:
+    return (
+        f'<link rel="icon" type="image/x-icon" href="{prefix}assets/favicon.ico">\n'
+        f'<link rel="icon" type="image/png" sizes="32x32" href="{prefix}assets/favicon-32x32.png">\n'
+        f'<link rel="apple-touch-icon" sizes="180x180" href="{prefix}assets/apple-touch-icon.png">\n'
+        f'<meta name="theme-color" content="#080b11">'
+    )
+
+
 def render_nav(active: str = "home", prefix: str = "") -> str:
     return f"""
 <header class="site-header">
   <div class="container nav-inner">
     <a class="brand" href="{prefix}index.html">
-      <img src="{prefix}assets/logo.png" alt="Maestro del Pixel">
+      <img src="{prefix}assets/logo-nav.png" width="36" height="36" alt="Maestro del Pixel">
       <span>
         <span class="brand-title">Maestro del Pixel</span>
         <span class="brand-sub">Análisis Indie &amp; PC en Español</span>
@@ -445,6 +454,7 @@ def render_footer(prefix: str = "") -> str:
       <a href="{prefix}estudios.html">Para Desarrolladores</a>
       <a href="{prefix}rss.xml">Feed RSS</a>
       <a href="{CURATOR_URL}" target="_blank" rel="noopener">Steam Curator</a>
+      <a href="#" onclick="window.scrollTo({{top:0,behavior:'smooth'}});return false;">&#8593; Subir</a>
     </div>
   </div>
 </footer>
@@ -578,6 +588,7 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None) ->
 <meta property="og:image" content="{esc(game['header_img'])}">
 <meta property="og:url" content="{canonical}">
 <meta name="twitter:card" content="summary_large_image">
+{render_favicon_links(prefix="../")}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
@@ -677,6 +688,7 @@ def render_estudios_page(stats: dict) -> str:
 <meta property="og:image" content="{SITE_BASE}/assets/logo.png">
 <meta property="og:url" content="{SITE_BASE}/estudios.html">
 <meta name="twitter:card" content="summary_large_image">
+{render_favicon_links(prefix="")}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
@@ -994,6 +1006,7 @@ def render_index_page(games: list[dict], stats: dict) -> str:
 <meta property="og:image" content="{SITE_BASE}/assets/logo.png">
 <meta property="og:url" content="{SITE_BASE}/">
 <meta name="twitter:card" content="summary_large_image">
+{render_favicon_links(prefix="")}
 <script type="application/ld+json">{site_ld}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1249,6 +1262,8 @@ def build_rss_xsl() -> str:
         <meta charset="UTF-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
         <title><xsl:value-of select="/rss/channel/title"/> — Canal RSS</title>
+        <link rel="icon" type="image/x-icon" href="assets/favicon.ico"/>
+        <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png"/>
         <link rel="stylesheet" href="assets/style.css"/>
       </head>
       <body>
