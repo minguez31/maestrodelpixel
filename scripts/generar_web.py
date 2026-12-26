@@ -32,6 +32,8 @@ JUEGO_DIR = ROOT_DIR / "juego"
 GENERO_DIR = ROOT_DIR / "genero"
 CACHE_PATH = DATA_DIR / "games_cache.json"
 INDEXNOW_KEY = "a94e7c12d83b4f019e5c6b2d1a8f3e47"
+# Reseñas antiguas con juego/texto desparejado en Steam (excluidas de escaparates editoriales hasta su revisión)
+MISMATCHED_REVIEW_APPIDS = {"2919870", "2810170", "3012810"}
 
 
 def clean_html(raw: str) -> str:
@@ -510,6 +512,7 @@ def render_nav(active: str = "home", prefix: str = "") -> str:
     </a>
     <nav class="nav-links">
       <a class="nav-link {'active' if active == 'home' else ''}" href="{prefix}index.html">Inicio</a>
+      <a class="nav-link {'active' if active == 'imprescindibles' else ''}" href="{prefix}imprescindibles.html">Imprescindibles</a>
       <a class="nav-link" href="{prefix}index.html#catalogo">Análisis</a>
       <a class="nav-link" href="{prefix}index.html#top-comunidad">Top Comunidad</a>
       <a class="nav-link {'active' if active == 'estudios' else ''}" href="{prefix}estudios.html">Para Estudios</a>
@@ -596,6 +599,8 @@ def render_card_html(g: dict, prefix: str = "") -> str:
 
 
 def _is_editorial_pick(game: dict) -> bool:
+    if str(game.get("appid") or "") in MISMATCHED_REVIEW_APPIDS:
+        return False
     if not game.get("has_full_review"):
         return False
     if "No " in (game.get("verdict") or ""):
@@ -627,7 +632,7 @@ def find_related_games(game: dict, all_games: list[dict], limit: int = 3) -> lis
     g_tags = set(game.get("tags") or [])
     scored: list[tuple[int, float, dict]] = []
     for cand in all_games:
-        if cand["appid"] == aid or not cand.get("has_full_review") or "No " in (cand.get("verdict") or ""):
+        if cand["appid"] == aid or str(cand["appid"]) in MISMATCHED_REVIEW_APPIDS or not cand.get("has_full_review") or "No " in (cand.get("verdict") or ""):
             continue
         overlap = len(g_tags & set(cand.get("tags") or []))
         if overlap == 0 and g_tags:
@@ -1136,7 +1141,7 @@ def render_index_page(games: list[dict], stats: dict, genre_cols: list[dict] | N
 
     # Top comunidad cards (los 4 con más votos útiles / premios y reseña cuidada)
     top_comm = sorted(
-        [g for g in games if (g.get("helpful", 0) + g.get("awards", 0) > 0) and "No " not in (g.get("verdict") or "")],
+        [g for g in games if (g.get("helpful", 0) + g.get("awards", 0) > 0) and "No " not in (g.get("verdict") or "") and str(g.get("appid") or "") not in MISMATCHED_REVIEW_APPIDS],
         key=lambda g: (g.get("helpful", 0) * 2 + g.get("awards", 0) * 3 + g.get("funny", 0) + (5 if g.get("has_full_review") else 0)),
         reverse=True,
     )[:4]
@@ -1425,6 +1430,7 @@ def build_sitemap(games: list[dict], genre_cols: list[dict] | None = None) -> st
     today = datetime.date.today().isoformat()
     urls = [
         f"  <url><loc>{SITE_BASE}/</loc><lastmod>{today}</lastmod><priority>1.0</priority></url>",
+        f"  <url><loc>{SITE_BASE}/imprescindibles.html</loc><lastmod>{today}</lastmod><priority>0.9</priority></url>",
         f"  <url><loc>{SITE_BASE}/estudios.html</loc><lastmod>{today}</lastmod><priority>0.8</priority></url>",
     ]
     for c in (genre_cols or []):
@@ -1432,6 +1438,95 @@ def build_sitemap(games: list[dict], genre_cols: list[dict] | None = None) -> st
     for g in games:
         urls.append(f"  <url><loc>{SITE_BASE}/juego/{g['appid']}.html</loc><priority>0.7</priority></url>")
     return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(urls) + "\n</urlset>\n"
+
+
+def render_imprescindibles_page(games: list[dict], stats: dict) -> str:
+    gems = sorted(
+        [
+            g
+            for g in games
+            if _is_editorial_pick(g)
+            and (
+                float(g.get("sections", {}).get("avg_stars") or 0) >= 4.4
+                or (float(g.get("sections", {}).get("avg_stars") or 0) >= 4.2 and int(g.get("helpful") or 0) >= 1)
+            )
+        ],
+        key=lambda g: (
+            -float(g.get("sections", {}).get("avg_stars") or 0),
+            -int(g.get("helpful") or 0),
+            -_editorial_rank(g),
+        ),
+    )
+    cards_html = "".join(render_card_html(g, prefix="") for g in gems)
+    canonical = f"{SITE_BASE}/imprescindibles.html"
+    ld_data = json.dumps(
+        [
+            {
+                "@context": "https://schema.org",
+                "@type": "CollectionPage",
+                "name": "Imprescindibles de Maestro del Pixel (4.4★+)",
+                "url": canonical,
+                "description": f"Los {len(gems)} videojuegos independientes mejor puntuados y recomendados por Maestro del Pixel.",
+                "inLanguage": "es-ES",
+            },
+            {
+                "@context": "https://schema.org",
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {"@type": "ListItem", "position": 1, "name": "Portada", "item": f"{SITE_BASE}/"},
+                    {"@type": "ListItem", "position": 2, "name": "Imprescindibles", "item": canonical},
+                ],
+            },
+        ],
+        ensure_ascii=False,
+    )
+    return f"""<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Imprescindibles (4.4★+) — Los Mejores Indies en Español · Maestro del Pixel</title>
+<meta name="description" content="Selección con los {len(gems)} videojuegos independientes mejor valorados (4.4★+) y más útiles según Maestro del Pixel.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="{canonical}">
+<meta property="og:site_name" content="Maestro del Pixel">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Imprescindibles — Maestro del Pixel">
+<meta property="og:description" content="Los {len(gems)} análisis indie mejor valorados de nuestra revista editorial.">
+<meta property="og:image" content="{SITE_BASE}/assets/logo.png">
+<meta property="og:url" content="{canonical}">
+<meta name="twitter:card" content="summary_large_image">
+{render_favicon_links(prefix="")}
+<script type="application/ld+json">{ld_data}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+{render_nav(active="imprescindibles", prefix="")}
+<main class="container" style="padding-top:28px;padding-bottom:44px;">
+  <div class="breadcrumb">
+    <a href="index.html">Portada</a> <span>/</span>
+    <span>Imprescindibles</span>
+  </div>
+  <div class="hero-main" style="margin-bottom:24px;">
+    <span class="hero-kicker">ELITE EDITORIAL · {len(gems)} JOYAS RECOMENDADAS</span>
+    <h1>Imprescindibles de <span>Maestro del Pixel</span></h1>
+    <p class="lead">
+      Selección con los análisis completos mejor puntuados de nuestro catálogo (4.4★ o más y favoritos de la comunidad), ordenados por nota editorial e impacto real en Steam.
+    </p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <a class="btn btn-primary btn-sm" href="index.html#catalogo">Explorar catálogo ({stats['total_curator']})</a>
+      <a class="btn btn-amber btn-sm" href="estudios.html">Para Estudios y Publishers</a>
+    </div>
+  </div>
+  <div class="reviews-grid">{cards_html}</div>
+</main>
+{render_footer(prefix="")}
+<script src="assets/site.js" defer></script>
+</body>
+</html>"""
 
 
 def render_404_page() -> str:
@@ -1570,6 +1665,7 @@ def generate_site() -> dict[str, Any]:
         (JUEGO_DIR / f"{g['appid']}.html").write_text(render_article_page(g, prev_g, next_g, related, genre_slugs), encoding="utf-8")
 
     (ROOT_DIR / "index.html").write_text(render_index_page(games, stats, genre_cols), encoding="utf-8")
+    (ROOT_DIR / "imprescindibles.html").write_text(render_imprescindibles_page(games, stats), encoding="utf-8")
     (ROOT_DIR / "estudios.html").write_text(render_estudios_page(stats), encoding="utf-8")
     (ROOT_DIR / "404.html").write_text(render_404_page(), encoding="utf-8")
     (ROOT_DIR / "rss.xml").write_text(build_rss(games), encoding="utf-8")

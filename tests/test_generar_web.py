@@ -270,6 +270,18 @@ class TestGenerarWeb(unittest.TestCase):
         self.assertFalse(gw._is_editorial_pick({"has_full_review": True, "verdict": "No recomendado", "sections": {"avg_stars": 4.5}}))
         self.assertFalse(gw._is_editorial_pick({"has_full_review": True, "verdict": "Recomendado", "sections": {"avg_stars": 3.2}}))
         self.assertFalse(gw._is_editorial_pick({"has_full_review": False, "verdict": "Recomendado", "sections": {"avg_stars": 4.5}}))
+        self.assertFalse(gw._is_editorial_pick({"appid": "2919870", "has_full_review": True, "verdict": "Recomendado", "sections": {"avg_stars": 4.8}}))
+
+    def test_imprescindibles_page_filters_and_csp(self):
+        stats = {"followers": 105, "total_curator": 409, "total_full": 333, "total_helpful": 254, "updated_str": "26/12/2026"}
+        g_top = {"appid": "10", "title": "Obra Maestra", "developers": ["DevA"], "header_img": "h.jpg", "verdict": "Recomendado", "release_year": "2026", "curator_desc": "Top", "has_full_review": True, "sections": {"avg_stars": 4.8, "intro": "Top"}, "helpful": 3, "funny": 0, "awards": 0, "tags": ["Rol"]}
+        g_low = {"appid": "11", "title": "Normalito", "developers": ["DevB"], "header_img": "h2.jpg", "verdict": "Recomendado", "release_year": "2026", "curator_desc": "Ok", "has_full_review": True, "sections": {"avg_stars": 3.9, "intro": "Ok"}, "helpful": 0, "funny": 0, "awards": 0, "tags": ["Rol"]}
+        g_bad = {"appid": "2919870", "title": "Lost Dreams", "developers": ["Cat"], "header_img": "h3.jpg", "verdict": "Recomendado", "release_year": "2025", "curator_desc": "Bad", "has_full_review": True, "sections": {"avg_stars": 4.8, "intro": "Capibara"}, "helpful": 7, "funny": 0, "awards": 0, "tags": ["Terror"]}
+        imp_html = gw.render_imprescindibles_page([g_top, g_low, g_bad], stats)
+        self.assertIn("Obra Maestra", imp_html)
+        self.assertNotIn("Normalito", imp_html)
+        self.assertNotIn("Lost Dreams", imp_html)
+        self.assertIn("Content-Security-Policy", imp_html)
 
 
 if __name__ == "__main__":

@@ -41,7 +41,7 @@ jobs:
         run: |
           git config user.name "Maestro del Pixel Bot"
           git config user.email "maestrodelpixel@users.noreply.github.com"
-          git add index.html estudios.html 404.html rss.xml rss.xsl sitemap.xml robots.txt site.webmanifest .nojekyll a94e7c12d83b4f019e5c6b2d1a8f3e47.txt .well-known/ assets/ data/ genero/ juego/
+          git add index.html imprescindibles.html estudios.html 404.html rss.xml rss.xsl sitemap.xml robots.txt site.webmanifest .nojekyll a94e7c12d83b4f019e5c6b2d1a8f3e47.txt .well-known/ assets/ data/ genero/ juego/
           if git diff --cached --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "Sin cambios nuevos hoy."
@@ -59,7 +59,7 @@ jobs:
           import json, urllib.request
           key = "a94e7c12d83b4f019e5c6b2d1a8f3e47"
           base = "https://minguez31.github.io/maestrodelpixel"
-          urls = [f"{base}/", f"{base}/estudios.html"]
+          urls = [f"{base}/", f"{base}/imprescindibles.html", f"{base}/estudios.html"]
           urls.extend(f"{base}/genero/{p.name}" for p in sorted(import_p := __import__("pathlib").Path("genero").glob("*.html"))[:25])
           payload = json.dumps({"host": "minguez31.github.io", "key": key, "keyLocation": f"{base}/{key}.txt", "urlList": urls}).encode("utf-8")
           req = urllib.request.Request("https://api.indexnow.org/indexnow", data=payload, headers={"Content-Type": "application/json; charset=utf-8"}, method="POST")
