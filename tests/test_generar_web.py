@@ -134,6 +134,16 @@ class TestGenerarWeb(unittest.TestCase):
         self.assertIn("Lanzamiento 2026", html_out)
         self.assertIn('../assets/favicon.ico', html_out)
         self.assertIn('../assets/logo-nav.png', html_out)
+        self.assertIn('../index.html?tag=Carreras#catalogo', html_out)
+
+    def test_find_related_games_and_manifest(self):
+        base = {"appid": "1", "has_full_review": True, "verdict": "Recomendado", "tags": ["Rol", "Indie"], "sections": {"avg_stars": 4.5}, "header_img": "h.jpg", "title": "A"}
+        rel1 = {"appid": "2", "has_full_review": True, "verdict": "Recomendado", "tags": ["Rol", "Aventura"], "sections": {"avg_stars": 4.2}, "header_img": "h2.jpg", "title": "B", "developers": ["DevB"]}
+        bad = {"appid": "3", "has_full_review": True, "verdict": "No recomendado", "tags": ["Rol"], "sections": {"avg_stars": 2.0}, "header_img": "h3.jpg", "title": "C"}
+        found = gw.find_related_games(base, [base, rel1, bad], limit=3)
+        self.assertEqual([g["appid"] for g in found], ["2"])
+        mf = json.loads(gw.build_manifest())
+        self.assertEqual(mf["short_name"], "Maestro del Pixel")
 
     def test_build_rss_and_sitemap_valid_xml(self):
         sec = gw.parse_review_sections(SAMPLE_REVIEW)

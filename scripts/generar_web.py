@@ -408,12 +408,25 @@ def _parse_es_date_to_iso(lbl: str) -> str:
     return datetime.date.today().isoformat()
 
 
+def get_google_verification() -> str:
+    env_tok = os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip()
+    if env_tok:
+        return env_tok
+    vf = ROOT_DIR / "google_verification.txt"
+    if vf.exists():
+        return vf.read_text(encoding="utf-8").strip()
+    return ""
+
+
 def render_favicon_links(prefix: str = "") -> str:
+    gsc = get_google_verification()
+    gsc_meta = f'\n<meta name="google-site-verification" content="{esc(gsc)}">' if (gsc and prefix == "") else ""
     return (
         f'<link rel="icon" type="image/x-icon" href="{prefix}assets/favicon.ico">\n'
         f'<link rel="icon" type="image/png" sizes="32x32" href="{prefix}assets/favicon-32x32.png">\n'
         f'<link rel="apple-touch-icon" sizes="180x180" href="{prefix}assets/apple-touch-icon.png">\n'
-        f'<meta name="theme-color" content="#080b11">'
+        f'<link rel="manifest" href="{prefix}site.webmanifest">\n'
+        f'<meta name="theme-color" content="#080b11">{gsc_meta}'
     )
 
 
@@ -488,12 +501,39 @@ def _editorial_rank(game: dict) -> float:
     return round(score, 2)
 
 
-def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None) -> str:
+def find_related_games(game: dict, all_games: list[dict], limit: int = 3) -> list[dict]:
+    aid = game["appid"]
+    g_tags = set(game.get("tags") or [])
+    scored: list[tuple[int, float, dict]] = []
+    for cand in all_games:
+        if cand["appid"] == aid or not cand.get("has_full_review") or "No " in (cand.get("verdict") or ""):
+            continue
+        overlap = len(g_tags & set(cand.get("tags") or []))
+        if overlap == 0 and g_tags:
+            continue
+        scored.append((overlap, _editorial_rank(cand), cand))
+    scored.sort(key=lambda x: (-x[0], -x[1]))
+    out = [x[2] for x in scored[:limit]]
+    if len(out) < limit:
+        seen = {aid} | {x["appid"] for x in out}
+        for cand in sorted(all_games, key=_editorial_rank, reverse=True):
+            if cand["appid"] not in seen and cand.get("has_full_review") and "No " not in (cand.get("verdict") or ""):
+                out.append(cand)
+                seen.add(cand["appid"])
+                if len(out) >= limit:
+                    break
+    return out
+
+
+def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None, related: list[dict] | None = None) -> str:
     aid = game["appid"]
     title = game["title"]
     sec = game["sections"]
     devs = ", ".join(game.get("developers") or []) or "Estudio independiente"
-    tags_html = "".join(f'<span class="tag-pill">{esc(t)}</span>' for t in game.get("tags", [])[:6])
+    tags_html = "".join(
+        f'<a class="tag-pill" href="../index.html?tag={urllib.parse.quote(t)}#catalogo">{esc(t)}</a>'
+        for t in game.get("tags", [])[:6]
+    )
     verdict = game.get("verdict", "Recomendado")
     verdict_cls = "verdict-rec" if "Recomendado" in verdict else ("verdict-norec" if "No " in verdict else "verdict-info")
 
@@ -572,6 +612,23 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None) ->
     canonical = f"{SITE_BASE}/juego/{aid}.html"
     og_desc = esc((sec.get("intro") or game.get("curator_desc") or f"Análisis en español de {title}")[:160])
 
+    related_html = ""
+    if related:
+        rel_cards = []
+        for rg in related[:3]:
+            r_stars = rg["sections"].get("avg_stars")
+            r_badge = f'<span class="card-score">★ {r_stars:.1f}</span>' if r_stars else ""
+            r_dev = (rg.get("developers") or ["Estudio Indie"])[0]
+            rel_cards.append(
+                f'<div class="card">'
+                f'<div class="card-media"><a href="{rg["appid"]}.html"><img src="{esc(rg["header_img"])}" alt="{esc(rg["title"])}" loading="lazy" onerror="this.onerror=null;this.src=\'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{rg["appid"]}/header.jpg\';"></a>{r_badge}</div>'
+                f'<div class="card-body"><h3 class="card-title"><a href="{rg["appid"]}.html">{esc(rg["title"])}</a></h3>'
+                f'<div class="card-sub"><span>🏢 {esc(r_dev)}</span></div>'
+                f'<div class="card-foot"><span class="stat-mini">{esc(rg.get("tags", ["Indie"])[0] if rg.get("tags") else "Indie")}</span><a href="{rg["appid"]}.html">Leer análisis &rarr;</a></div>'
+                f'</div></div>'
+            )
+        related_html = f'<section class="related-wrap"><h2 class="related-title">🎮 Otros análisis recomendados similares</h2><div class="reviews-grid">{"".join(rel_cards)}</div></section>'
+
     return f"""<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -635,6 +692,8 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None) ->
     {''.join(body_blocks)}
   </article>
 
+  {related_html}
+
   <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:26px;padding-top:18px;border-top:1px solid var(--border);">
     {prev_link}
     <a class="btn btn-amber btn-sm" href="../estudios.html">¿Eres desarrollador? Envía tu juego</a>
@@ -672,6 +731,7 @@ def render_estudios_page(stats: dict) -> str:
         },
         ensure_ascii=False,
     )
+
     return f"""<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -985,6 +1045,11 @@ def render_index_page(games: list[dict], stats: dict) -> str:
             "inLanguage": "es-ES",
             "description": "Revista independiente de análisis y reseñas de videojuegos indie en español.",
             "publisher": {"@type": "Organization", "name": "Maestro del Pixel", "url": f"{SITE_BASE}/", "logo": f"{SITE_BASE}/assets/logo.png"},
+            "potentialAction": {
+                "@type": "SearchAction",
+                "target": f"{SITE_BASE}/?q={{search_term_string}}",
+                "query-input": "required name=search_term_string",
+            },
         },
         ensure_ascii=False,
     )
@@ -1214,7 +1279,29 @@ def render_index_page(games: list[dict], stats: dict) -> str:
 
   fetch('data/reviews.json')
     .then(r => r.json())
-    .then(data => {{ allItems = data.items || []; render(); }})
+    .then(data => {{
+      allItems = data.items || [];
+      const sp = new URLSearchParams(window.location.search);
+      const qParam = (sp.get('q') || '').trim();
+      const tagParam = (sp.get('tag') || '').trim();
+      if (qParam) {{
+        state.q = qParam;
+        qInput.value = qParam;
+        state.mode = 'all';
+        document.querySelectorAll('#modeChips .chip').forEach(x => x.classList.toggle('active', x.dataset.mode === 'all'));
+      }}
+      if (tagParam) {{
+        state.tag = tagParam;
+        const matchedChip = Array.from(document.querySelectorAll('#tagChips .chip')).find(x => x.dataset.tag === tagParam);
+        if (matchedChip) {{
+          document.querySelectorAll('#tagChips .chip').forEach(x => x.classList.remove('active'));
+          matchedChip.classList.add('active');
+        }}
+        state.mode = 'all';
+        document.querySelectorAll('#modeChips .chip').forEach(x => x.classList.toggle('active', x.dataset.mode === 'all'));
+      }}
+      render();
+    }})
     .catch(() => {{ countEl.textContent = 'Error cargando data/reviews.json'; }});
 }})();
 </script>
@@ -1298,6 +1385,27 @@ def build_rss_xsl() -> str:
   </xsl:template>
 </xsl:stylesheet>
 """
+
+
+def build_manifest() -> str:
+    return json.dumps(
+        {
+            "name": "Maestro del Pixel — Análisis Indie",
+            "short_name": "Maestro del Pixel",
+            "description": "Revista independiente de análisis y reseñas de videojuegos indie en español.",
+            "start_url": "./index.html",
+            "display": "standalone",
+            "background_color": "#080b11",
+            "theme_color": "#080b11",
+            "lang": "es-ES",
+            "icons": [
+                {"src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                {"src": "assets/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"},
+            ],
+        },
+        ensure_ascii=False,
+        indent=2,
+    )
 
 
 def build_sitemap(games: list[dict]) -> str:
@@ -1404,12 +1512,14 @@ def generate_site() -> dict[str, Any]:
     for idx, g in enumerate(games):
         prev_g = games[idx - 1] if idx > 0 else None
         next_g = games[idx + 1] if idx + 1 < len(games) else None
-        (JUEGO_DIR / f"{g['appid']}.html").write_text(render_article_page(g, prev_g, next_g), encoding="utf-8")
+        related = find_related_games(g, games, limit=3)
+        (JUEGO_DIR / f"{g['appid']}.html").write_text(render_article_page(g, prev_g, next_g, related), encoding="utf-8")
 
     (ROOT_DIR / "index.html").write_text(render_index_page(games, stats), encoding="utf-8")
     (ROOT_DIR / "estudios.html").write_text(render_estudios_page(stats), encoding="utf-8")
     (ROOT_DIR / "rss.xml").write_text(build_rss(games), encoding="utf-8")
     (ROOT_DIR / "rss.xsl").write_text(build_rss_xsl(), encoding="utf-8")
+    (ROOT_DIR / "site.webmanifest").write_text(build_manifest(), encoding="utf-8")
     (ROOT_DIR / "sitemap.xml").write_text(build_sitemap(games), encoding="utf-8")
     (ROOT_DIR / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE}/sitemap.xml\n", encoding="utf-8")
     (ROOT_DIR / ".nojekyll").write_text("", encoding="utf-8")

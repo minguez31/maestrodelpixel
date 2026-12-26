@@ -18,8 +18,9 @@
 <link rel="icon" type="image/x-icon" href="assets/favicon.ico">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
 <meta name="theme-color" content="#080b11">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "Maestro del Pixel", "url": "https://minguez31.github.io/maestrodelpixel/", "inLanguage": "es-ES", "description": "Revista independiente de análisis y reseñas de videojuegos indie en español.", "publisher": {"@type": "Organization", "name": "Maestro del Pixel", "url": "https://minguez31.github.io/maestrodelpixel/", "logo": "https://minguez31.github.io/maestrodelpixel/assets/logo.png"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "Maestro del Pixel", "url": "https://minguez31.github.io/maestrodelpixel/", "inLanguage": "es-ES", "description": "Revista independiente de análisis y reseñas de videojuegos indie en español.", "publisher": {"@type": "Organization", "name": "Maestro del Pixel", "url": "https://minguez31.github.io/maestrodelpixel/", "logo": "https://minguez31.github.io/maestrodelpixel/assets/logo.png"}, "potentialAction": {"@type": "SearchAction", "target": "https://minguez31.github.io/maestrodelpixel/?q={search_term_string}", "query-input": "required name=search_term_string"}}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
@@ -208,7 +209,7 @@
       <span id="resultsCount">Cargando catálogo...</span>
       <button id="clearFiltersBtn" type="button" class="btn btn-ghost btn-sm" style="display:none;">✕ Limpiar filtros</button>
     </div>
-    <span style="font-size:12px;">Actualizado: 26/12/2026 02:30 UTC</span>
+    <span style="font-size:12px;">Actualizado: 26/12/2026 02:35 UTC</span>
   </div>
 
   <div id="grid" class="reviews-grid"></div>
@@ -343,7 +344,29 @@
 
   fetch('data/reviews.json')
     .then(r => r.json())
-    .then(data => { allItems = data.items || []; render(); })
+    .then(data => {
+      allItems = data.items || [];
+      const sp = new URLSearchParams(window.location.search);
+      const qParam = (sp.get('q') || '').trim();
+      const tagParam = (sp.get('tag') || '').trim();
+      if (qParam) {
+        state.q = qParam;
+        qInput.value = qParam;
+        state.mode = 'all';
+        document.querySelectorAll('#modeChips .chip').forEach(x => x.classList.toggle('active', x.dataset.mode === 'all'));
+      }
+      if (tagParam) {
+        state.tag = tagParam;
+        const matchedChip = Array.from(document.querySelectorAll('#tagChips .chip')).find(x => x.dataset.tag === tagParam);
+        if (matchedChip) {
+          document.querySelectorAll('#tagChips .chip').forEach(x => x.classList.remove('active'));
+          matchedChip.classList.add('active');
+        }
+        state.mode = 'all';
+        document.querySelectorAll('#modeChips .chip').forEach(x => x.classList.toggle('active', x.dataset.mode === 'all'));
+      }
+      render();
+    })
     .catch(() => { countEl.textContent = 'Error cargando data/reviews.json'; });
 })();
 </script>
