@@ -14,6 +14,8 @@
 <meta property="og:image" content="https://minguez31.github.io/maestrodelpixel/assets/logo.png">
 <meta property="og:url" content="https://minguez31.github.io/maestrodelpixel/estudios.html">
 <meta name="twitter:card" content="summary_large_image">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://shared.fastly.steamstatic.com https://avatars.fastly.steamstatic.com data:; connect-src 'self' https://formsubmit.co; base-uri 'self'; form-action 'self' https://formsubmit.co; object-src 'none'; upgrade-insecure-requests;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="icon" type="image/x-icon" href="assets/favicon.ico">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
@@ -100,19 +102,19 @@
         <div class="form-grid">
           <div class="form-field">
             <label for="devGame">Nombre del juego *</label>
-            <input id="devGame" name="juego" type="text" required placeholder="Ej. Los Cuentos de Frox">
+            <input id="devGame" name="juego" type="text" maxlength="120" required placeholder="Ej. Los Cuentos de Frox">
           </div>
           <div class="form-field">
             <label for="devEmail">Tu correo de contacto *</label>
-            <input id="devEmail" name="_replyto" type="email" required placeholder="press@tuestudio.com">
+            <input id="devEmail" name="_replyto" type="email" maxlength="140" required placeholder="press@tuestudio.com">
           </div>
           <div class="form-field">
             <label for="devStudio">Estudio / Publisher *</label>
-            <input id="devStudio" name="estudio" type="text" required placeholder="Nombre de tu estudio o agencia">
+            <input id="devStudio" name="estudio" type="text" maxlength="120" required placeholder="Nombre de tu estudio o agencia">
           </div>
           <div class="form-field">
             <label for="devAppId">Enlace o AppID en Steam</label>
-            <input id="devAppId" name="steam_url" type="text" placeholder="https://store.steampowered.com/app/...">
+            <input id="devAppId" name="steam_url" type="text" maxlength="220" placeholder="https://store.steampowered.com/app/...">
           </div>
         </div>
         <div class="form-field" style="margin-bottom:12px;">
@@ -125,7 +127,7 @@
         </div>
         <div class="form-field" style="margin-bottom:14px;">
           <label for="devMsg">Steam Key, PressKit y detalles *</label>
-          <textarea id="devMsg" name="mensaje" rows="4" required placeholder="Pega aquí tu clave (opcional), fecha de lanzamiento, disponibilidad en español, presskit o notas..."></textarea>
+          <textarea id="devMsg" name="mensaje" rows="4" maxlength="3000" required placeholder="Pega aquí tu clave (opcional), fecha de lanzamiento, disponibilidad en español, presskit o notas..."></textarea>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
           <button id="submitBtn" type="submit" class="btn btn-primary">✉️ Enviar propuesta ahora</button>
@@ -145,7 +147,7 @@
       </div>
       <div class="copy-email-box">
         <code id="editorialEmail">maestrodelpixel@gmail.com</code>
-        <button type="button" id="copyEmailBtn" class="btn btn-amber btn-sm">📋 Copiar correo</button>
+        <button type="button" id="copyEmailBtn" data-email="maestrodelpixel@gmail.com" class="btn btn-amber btn-sm">📋 Copiar correo</button>
       </div>
       <div style="font-size:13px;color:#cbd5e1;display:flex;flex-direction:column;gap:8px;border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;">
         <div><strong style="color:#fff;">Recomendación rápida al escribir:</strong></div>
@@ -169,104 +171,11 @@
       <a href="estudios.html">Para Desarrolladores</a>
       <a href="rss.xml">Feed RSS</a>
       <a href="https://store.steampowered.com/curator/45041832-Maestro-del-Pixel-Pixel-Master/" target="_blank" rel="noopener">Steam Curator</a>
-      <a href="#" onclick="window.scrollTo({top:0,behavior:'smooth'});return false;">&#8593; Subir</a>
+      <a id="backToTopLink" href="#">&#8593; Subir</a>
     </div>
   </div>
 </footer>
 
-<script>
-(function() {
-  const copyBtn = document.getElementById('copyEmailBtn');
-  if (copyBtn) {
-    copyBtn.addEventListener('click', () => {
-      const email = 'maestrodelpixel@gmail.com';
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(email).then(() => {
-          copyBtn.textContent = '✓ ¡Copiado!';
-          setTimeout(() => { copyBtn.textContent = '📋 Copiar correo'; }, 2200);
-        });
-      }
-    });
-  }
-
-  const form = document.getElementById('devSubmissionForm');
-  const alertBox = document.getElementById('formAlert');
-  const submitBtn = document.getElementById('submitBtn');
-  const escT = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-
-  function showAlert(kind, htmlMsg) {
-    alertBox.className = 'form-alert show ' + kind;
-    alertBox.innerHTML = htmlMsg;
-  }
-
-  if (form) {
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (form.elements['_honey'].value) return;
-
-      const game = form.elements['juego'].value.trim();
-      const replyTo = form.elements['_replyto'].value.trim();
-      const studio = form.elements['estudio'].value.trim();
-      const steamUrl = form.elements['steam_url'].value.trim();
-      const delivery = form.elements['modalidad'].value;
-      const msg = form.elements['mensaje'].value.trim();
-
-      submitBtn.disabled = true;
-      const prevBtnTxt = submitBtn.textContent;
-      submitBtn.textContent = 'Enviando solicitud...';
-      showAlert('info', 'Enviando mensaje directamente a Maestro del Pixel...');
-
-      const payload = {
-        _subject: '[Web Maestro del Pixel] ' + game + ' — ' + studio,
-        _replyto: replyTo,
-        _template: 'table',
-        _honey: '',
-        email: replyTo,
-        juego: game,
-        estudio: studio,
-        steam_url: steamUrl || 'No indicado',
-        modalidad: delivery,
-        mensaje: msg
-      };
-
-      try {
-        const res = await fetch('https://formsubmit.co/ajax/maestrodelpixel@gmail.com', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        const data = await res.json().catch(() => ({}));
-        const okFlag = res.ok && (data.success === true || data.success === 'true');
-        if (okFlag) {
-          showAlert('success', '<strong>✅ ¡Propuesta enviada con éxito!</strong> Hemos recibido la ficha de <strong>' + escT(game) + '</strong>. Te responderemos a <strong>' + escT(replyTo) + '</strong> en cuanto la revisemos.');
-          form.reset();
-        } else {
-          throw new Error(data.message || ('HTTP ' + res.status));
-        }
-      } catch (err) {
-        const summary = 'Título: ' + game + '\nEstudio: ' + studio + '\nContacto: ' + replyTo + '\nSteam: ' + (steamUrl || '-') + '\nModalidad: ' + delivery + '\n\n' + msg;
-        const mailHref = 'mailto:maestrodelpixel@gmail.com?subject=' + encodeURIComponent('[Review Submission] ' + game) + '&body=' + encodeURIComponent(summary);
-        showAlert(
-          'error',
-          '<strong>No se pudo completar el envío automático en este momento</strong> (' + escT(err.message || 'bloqueo de red/navegador') + '). ' +
-          'Por favor, escríbenos directamente a <strong>maestrodelpixel@gmail.com</strong> o usa el respaldo:<br>' +
-          '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
-          '<button type="button" id="copyFallbackBtn" class="btn btn-amber btn-sm">📋 Copiar texto completo</button>' +
-          '<a class="btn btn-ghost btn-sm" href="' + mailHref + '">Abrir cliente de correo</a></div>'
-        );
-        const fb = document.getElementById('copyFallbackBtn');
-        if (fb && navigator.clipboard) {
-          fb.addEventListener('click', () => {
-            navigator.clipboard.writeText(summary).then(() => { fb.textContent = '✓ Texto copiado'; });
-          });
-        }
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = prevBtnTxt;
-      }
-    });
-  }
-})();
-</script>
+<script src="assets/site.js" defer></script>
 </body>
 </html>

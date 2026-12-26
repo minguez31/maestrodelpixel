@@ -142,20 +142,23 @@ class TestGenerarWeb(unittest.TestCase):
             "received_free": True,
             "tags": ["Carreras", "Arcade"],
         }
-        html_out = gw.render_article_page(game, None, None)
+        html_out = gw.render_article_page(game, None, None, genre_slugs={"Carreras": "carreras"})
         self.assertIn('<script type="application/ld+json">', html_out)
         ld_chunk = html_out.split('<script type="application/ld+json">', 1)[1].split("</script>", 1)[0]
         ld_data = json.loads(ld_chunk)
-        self.assertEqual(ld_data["@type"], "Review")
-        self.assertEqual(ld_data["itemReviewed"]["name"], 'Personal "Racing" <2.0>')
-        self.assertEqual(ld_data["reviewRating"]["ratingValue"], "3.7")
+        self.assertIsInstance(ld_data, list)
+        self.assertEqual(ld_data[0]["@type"], "Review")
+        self.assertEqual(ld_data[1]["@type"], "BreadcrumbList")
+        self.assertEqual(ld_data[0]["itemReviewed"]["name"], 'Personal "Racing" <2.0>')
+        self.assertEqual(ld_data[0]["reviewRating"]["ratingValue"], "3.7")
         self.assertNotIn('<2.0>', html_out.split("<h1>", 1)[1].split("</h1>", 1)[0])
         self.assertNotIn("h registradas", html_out)
         self.assertNotIn("datePublished", html_out)
         self.assertIn("Lanzamiento 2026", html_out)
         self.assertIn('../assets/favicon.ico', html_out)
         self.assertIn('../assets/logo-nav.png', html_out)
-        self.assertIn('../index.html?tag=Carreras#catalogo', html_out)
+        self.assertIn('../genero/carreras.html', html_out)
+        self.assertIn('../index.html?tag=Arcade#catalogo', html_out)
 
     def test_find_related_games_and_manifest(self):
         base = {"appid": "1", "has_full_review": True, "verdict": "Recomendado", "tags": ["Rol", "Indie"], "sections": {"avg_stars": 4.5}, "header_img": "h.jpg", "title": "A"}
@@ -166,8 +169,9 @@ class TestGenerarWeb(unittest.TestCase):
         mf = json.loads(gw.build_manifest())
         self.assertEqual(mf["short_name"], "Maestro del Pixel")
         p404 = gw.render_404_page()
-        self.assertIn("window.location.replace", p404)
+        self.assertIn('data-page="404"', p404)
         self.assertIn("No hemos encontrado esa página", p404)
+        self.assertIn("Content-Security-Policy", p404)
 
     def test_build_rss_and_sitemap_valid_xml(self):
         sec = gw.parse_review_sections(SAMPLE_REVIEW)
@@ -204,10 +208,12 @@ class TestGenerarWeb(unittest.TestCase):
         stats = {"followers": 103, "total_curator": 409, "total_full": 302, "total_helpful": 233, "updated_str": "26/12/2026"}
         est_html = gw.render_estudios_page(stats)
         self.assertIn('id="devSubmissionForm"', est_html)
-        self.assertIn("https://formsubmit.co/ajax/maestrodelpixel@gmail.com", est_html)
+        self.assertIn("https://formsubmit.co", est_html)
         self.assertIn('id="copyEmailBtn"', est_html)
         self.assertIn("maestrodelpixel@gmail.com", est_html)
         self.assertIn('"@type": "ContactPage"', est_html)
+        self.assertIn("Content-Security-Policy", est_html)
+        self.assertIn('<script src="assets/site.js" defer></script>', est_html)
 
         sec = gw.parse_review_sections(SAMPLE_REVIEW)
         games = [
@@ -228,12 +234,30 @@ class TestGenerarWeb(unittest.TestCase):
                 "tags": ["Carreras"],
             }
         ]
-        idx_html = gw.render_index_page(games, stats)
+        cols = gw.build_genre_collections(games, min_count=1)
+        self.assertEqual(cols[0]["slug"], "carreras")
+        g_html = gw.render_genre_page(cols[0], cols)
+        self.assertIn("Juegos indie de <span>Carreras</span> en español", g_html)
+        self.assertIn('"@type": "CollectionPage"', g_html)
+        self.assertIn("Content-Security-Policy", g_html)
+
+        idx_html = gw.render_index_page(games, stats, cols)
         self.assertIn('"@type": "WebSite"', idx_html)
         self.assertIn('id="clearFiltersBtn"', idx_html)
         self.assertIn('data-mode="editorial"', idx_html)
+        self.assertIn('href="genero/carreras.html"', idx_html)
+        self.assertIn("Personal Racing", idx_html.split('id="grid"', 1)[1])
         self.assertNotIn("horas jugadas", idx_html.lower())
         self.assertNotIn("25 DIC", idx_html)
+        self.assertIn("Content-Security-Policy", idx_html)
+        self.assertIn('<script src="assets/site.js" defer></script>', idx_html)
+        for page_html in (est_html, idx_html, g_html):
+            self.assertNotIn("onclick=", page_html)
+            self.assertNotIn("onerror=", page_html)
+            self.assertNotRegex(page_html, r"<script(?![^>]*\bsrc=)(?![^>]*application/ld\+json)[^>]*>")
+
+        site_js = (ROOT / "assets" / "site.js").read_text(encoding="utf-8")
+        self.assertIn("https://formsubmit.co/ajax/maestrodelpixel@gmail.com", site_js)
         self.assertIn('assets/favicon.ico', idx_html)
         self.assertIn('assets/favicon-32x32.png', idx_html)
         self.assertIn('assets/apple-touch-icon.png', idx_html)

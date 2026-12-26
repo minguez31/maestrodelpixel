@@ -13,6 +13,7 @@ import html
 import json
 import os
 import re
+import unicodedata
 import urllib.parse
 import urllib.request
 from email.utils import format_datetime
@@ -28,7 +29,9 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "data"
 JUEGO_DIR = ROOT_DIR / "juego"
+GENERO_DIR = ROOT_DIR / "genero"
 CACHE_PATH = DATA_DIR / "games_cache.json"
+INDEXNOW_KEY = "a94e7c12d83b4f019e5c6b2d1a8f3e47"
 
 
 def clean_html(raw: str) -> str:
@@ -462,10 +465,30 @@ def get_google_verification() -> str:
     return ""
 
 
+def render_security_meta() -> str:
+    csp = (
+        "default-src 'self'; "
+        "script-src 'self'; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com; "
+        "img-src 'self' https://shared.fastly.steamstatic.com https://avatars.fastly.steamstatic.com data:; "
+        "connect-src 'self' https://formsubmit.co; "
+        "base-uri 'self'; "
+        "form-action 'self' https://formsubmit.co; "
+        "object-src 'none'; "
+        "upgrade-insecure-requests;"
+    )
+    return (
+        f'<meta http-equiv="Content-Security-Policy" content="{csp}">\n'
+        f'<meta name="referrer" content="strict-origin-when-cross-origin">'
+    )
+
+
 def render_favicon_links(prefix: str = "") -> str:
     gsc = get_google_verification()
     gsc_meta = f'\n<meta name="google-site-verification" content="{esc(gsc)}">' if (gsc and prefix == "") else ""
     return (
+        f'{render_security_meta()}\n'
         f'<link rel="icon" type="image/x-icon" href="{prefix}assets/favicon.ico">\n'
         f'<link rel="icon" type="image/png" sizes="32x32" href="{prefix}assets/favicon-32x32.png">\n'
         f'<link rel="apple-touch-icon" sizes="180x180" href="{prefix}assets/apple-touch-icon.png">\n'
@@ -511,11 +534,65 @@ def render_footer(prefix: str = "") -> str:
       <a href="{prefix}estudios.html">Para Desarrolladores</a>
       <a href="{prefix}rss.xml">Feed RSS</a>
       <a href="{CURATOR_URL}" target="_blank" rel="noopener">Steam Curator</a>
-      <a href="#" onclick="window.scrollTo({{top:0,behavior:'smooth'}});return false;">&#8593; Subir</a>
+      <a id="backToTopLink" href="#">&#8593; Subir</a>
     </div>
   </div>
 </footer>
 """
+
+
+def slugify_genre(name: str) -> str:
+    norm = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode("ascii")
+    slug = re.sub(r"[^a-z0-9]+", "-", norm.lower()).strip("-")
+    return slug or "indie"
+
+
+def build_genre_collections(games: list[dict], min_count: int = 6) -> list[dict]:
+    """Agrupa títulos por género editorial para páginas SEO estáticas /genero/{slug}.html."""
+    buckets: dict[str, dict] = {}
+    for g in games:
+        for t in g.get("tags") or []:
+            slug = slugify_genre(t)
+            if not slug:
+                continue
+            b = buckets.setdefault(slug, {"name": t, "slug": slug, "games": []})
+            b["games"].append(g)
+    cols = []
+    for b in buckets.values():
+        if len(b["games"]) >= min_count:
+            b["games"].sort(key=_editorial_rank, reverse=True)
+            cols.append(b)
+    cols.sort(key=lambda c: (-len(c["games"]), c["name"]))
+    return cols
+
+
+def render_card_html(g: dict, prefix: str = "") -> str:
+    aid = g["appid"]
+    verdict = g.get("verdict") or "Recomendado"
+    v_cls = "verdict-norec" if "No " in verdict else ("verdict-info" if "Inform" in verdict else "verdict-rec")
+    avg_stars = g["sections"].get("avg_stars")
+    score_badge = f'<span class="card-score">★ {avg_stars:.1f}</span>' if avg_stars else ""
+    dev_str = (g.get("developers") or ["Estudio Indie"])[0]
+    tags_html = "".join(f'<span class="tag-pill">{esc(t)}</span>' for t in (g.get("tags") or [])[:3])
+    mini_stat = (
+        f"👍 {g['helpful']} útiles"
+        if g.get("helpful", 0) > 0
+        else (f"🗓️ {esc(g['release_year'])}" if g.get("release_year") else ("Análisis completo" if g.get("has_full_review") else "Ficha Steam"))
+    )
+    fallback = f"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{aid}/header.jpg"
+    cta = "Leer análisis &rarr;" if g.get("has_full_review") else "Ver ficha &rarr;"
+    return (
+        f'<article class="card">'
+        f'<div class="card-media"><a href="{prefix}juego/{aid}.html"><img src="{esc(g["header_img"])}" data-fallback="{esc(fallback)}" alt="{esc(g["title"])}" loading="lazy"></a>'
+        f'<span class="card-verdict {v_cls}">{esc(verdict)}</span>{score_badge}</div>'
+        f'<div class="card-body">'
+        f'<h3 class="card-title"><a href="{prefix}juego/{aid}.html">{esc(g["title"])}</a></h3>'
+        f'<div class="card-sub"><span>🏢 {esc(dev_str)}</span></div>'
+        f'<p class="card-desc">{esc((g["sections"].get("intro") or g.get("curator_desc") or "")[:175])}</p>'
+        f'<div class="tags-row">{tags_html}</div>'
+        f'<div class="card-foot"><span class="stat-mini">{mini_stat}</span><a href="{prefix}juego/{aid}.html">{cta}</a></div>'
+        f'</div></article>'
+    )
 
 
 def _is_editorial_pick(game: dict) -> bool:
@@ -569,15 +646,25 @@ def find_related_games(game: dict, all_games: list[dict], limit: int = 3) -> lis
     return out
 
 
-def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None, related: list[dict] | None = None) -> str:
+def render_article_page(
+    game: dict,
+    prev_g: dict | None,
+    next_g: dict | None,
+    related: list[dict] | None = None,
+    genre_slugs: dict[str, str] | None = None,
+) -> str:
     aid = game["appid"]
     title = game["title"]
     sec = game["sections"]
     devs = ", ".join(game.get("developers") or []) or "Estudio independiente"
-    tags_html = "".join(
-        f'<a class="tag-pill" href="../index.html?tag={urllib.parse.quote(t)}#catalogo">{esc(t)}</a>'
-        for t in game.get("tags", [])[:6]
-    )
+    g_map = genre_slugs or {}
+    tag_links = []
+    for t in game.get("tags", [])[:6]:
+        if t in g_map:
+            tag_links.append(f'<a class="tag-pill" href="../genero/{esc(g_map[t])}.html">{esc(t)}</a>')
+        else:
+            tag_links.append(f'<a class="tag-pill" href="../index.html?tag={urllib.parse.quote(t)}#catalogo">{esc(t)}</a>')
+    tags_html = "".join(tag_links)
     verdict = game.get("verdict", "Recomendado")
     verdict_cls = "verdict-rec" if "Recomendado" in verdict else ("verdict-norec" if "No " in verdict else "verdict-info")
 
@@ -658,9 +745,17 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None, re
     }
     if sec.get("avg_stars"):
         ld_obj["reviewRating"] = {"@type": "Rating", "ratingValue": str(sec["avg_stars"]), "bestRating": "5", "worstRating": "1"}
-    json_ld = json.dumps(ld_obj, ensure_ascii=False)
-
     canonical = f"{SITE_BASE}/juego/{aid}.html"
+    bc_ld = {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Portada", "item": f"{SITE_BASE}/"},
+            {"@type": "ListItem", "position": 2, "name": "Análisis", "item": f"{SITE_BASE}/#catalogo"},
+            {"@type": "ListItem", "position": 3, "name": title, "item": canonical},
+        ],
+    }
+    json_ld = json.dumps([ld_obj, bc_ld], ensure_ascii=False)
     og_desc = esc((sec.get("intro") or game.get("curator_desc") or f"Análisis en español de {title}")[:160])
 
     related_html = ""
@@ -670,9 +765,10 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None, re
             r_stars = rg["sections"].get("avg_stars")
             r_badge = f'<span class="card-score">★ {r_stars:.1f}</span>' if r_stars else ""
             r_dev = (rg.get("developers") or ["Estudio Indie"])[0]
+            r_fb = f"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{rg['appid']}/header.jpg"
             rel_cards.append(
                 f'<div class="card">'
-                f'<div class="card-media"><a href="{rg["appid"]}.html"><img src="{esc(rg["header_img"])}" alt="{esc(rg["title"])}" loading="lazy" onerror="this.onerror=null;this.src=\'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{rg["appid"]}/header.jpg\';"></a>{r_badge}</div>'
+                f'<div class="card-media"><a href="{rg["appid"]}.html"><img src="{esc(rg["header_img"])}" data-fallback="{esc(r_fb)}" alt="{esc(rg["title"])}" loading="lazy"></a>{r_badge}</div>'
                 f'<div class="card-body"><h3 class="card-title"><a href="{rg["appid"]}.html">{esc(rg["title"])}</a></h3>'
                 f'<div class="card-sub"><span>🏢 {esc(r_dev)}</span></div>'
                 f'<div class="card-foot"><span class="stat-mini">{esc(rg.get("tags", ["Indie"])[0] if rg.get("tags") else "Indie")}</span><a href="{rg["appid"]}.html">Leer análisis &rarr;</a></div>'
@@ -716,7 +812,7 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None, re
     <div class="article-hero">
       <div class="article-hero-grid">
         <div class="article-cover">
-          <img src="{esc(game['header_img'])}" alt="{esc(title)}" onerror="this.onerror=null;this.src='https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{aid}/header.jpg';">
+          <img src="{esc(game['header_img'])}" data-fallback="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{aid}/header.jpg" alt="{esc(title)}">
         </div>
         <div class="article-head-info">
           <div>
@@ -734,7 +830,7 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None, re
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <a class="btn btn-primary btn-sm" href="https://store.steampowered.com/app/{aid}/" target="_blank" rel="noopener">Ver en Steam &#8599;</a>
             <a class="btn btn-ghost btn-sm" href="https://steamcommunity.com/id/minguez31/recommended/{aid}/" target="_blank" rel="noopener">Reseña original en Steam &#8599;</a>
-            <button type="button" class="btn btn-ghost btn-sm" id="copyReviewUrlBtn">🔗 Copiar enlace</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="copyReviewUrlBtn" data-url="{canonical}">🔗 Copiar enlace</button>
           </div>
           {f'<div style="margin-top:2px;">{disclosure_html}</div>' if disclosure_html else ''}
         </div>
@@ -753,20 +849,7 @@ def render_article_page(game: dict, prev_g: dict | None, next_g: dict | None, re
   </div>
 </main>
 {render_footer(prefix="../")}
-<script>
-(function() {{
-  const btn = document.getElementById('copyReviewUrlBtn');
-  if (btn && navigator.clipboard) {{
-    btn.addEventListener('click', () => {{
-      navigator.clipboard.writeText('{canonical}').then(() => {{
-        const old = btn.textContent;
-        btn.textContent = '✓ ¡Enlace copiado!';
-        setTimeout(() => {{ btn.textContent = old; }}, 2200);
-      }});
-    }});
-  }}
-}})();
-</script>
+<script src="../assets/site.js" defer></script>
 </body>
 </html>"""
 
@@ -863,19 +946,19 @@ def render_estudios_page(stats: dict) -> str:
         <div class="form-grid">
           <div class="form-field">
             <label for="devGame">Nombre del juego *</label>
-            <input id="devGame" name="juego" type="text" required placeholder="Ej. Los Cuentos de Frox">
+            <input id="devGame" name="juego" type="text" maxlength="120" required placeholder="Ej. Los Cuentos de Frox">
           </div>
           <div class="form-field">
             <label for="devEmail">Tu correo de contacto *</label>
-            <input id="devEmail" name="_replyto" type="email" required placeholder="press@tuestudio.com">
+            <input id="devEmail" name="_replyto" type="email" maxlength="140" required placeholder="press@tuestudio.com">
           </div>
           <div class="form-field">
             <label for="devStudio">Estudio / Publisher *</label>
-            <input id="devStudio" name="estudio" type="text" required placeholder="Nombre de tu estudio o agencia">
+            <input id="devStudio" name="estudio" type="text" maxlength="120" required placeholder="Nombre de tu estudio o agencia">
           </div>
           <div class="form-field">
             <label for="devAppId">Enlace o AppID en Steam</label>
-            <input id="devAppId" name="steam_url" type="text" placeholder="https://store.steampowered.com/app/...">
+            <input id="devAppId" name="steam_url" type="text" maxlength="220" placeholder="https://store.steampowered.com/app/...">
           </div>
         </div>
         <div class="form-field" style="margin-bottom:12px;">
@@ -888,7 +971,7 @@ def render_estudios_page(stats: dict) -> str:
         </div>
         <div class="form-field" style="margin-bottom:14px;">
           <label for="devMsg">Steam Key, PressKit y detalles *</label>
-          <textarea id="devMsg" name="mensaje" rows="4" required placeholder="Pega aquí tu clave (opcional), fecha de lanzamiento, disponibilidad en español, presskit o notas..."></textarea>
+          <textarea id="devMsg" name="mensaje" rows="4" maxlength="3000" required placeholder="Pega aquí tu clave (opcional), fecha de lanzamiento, disponibilidad en español, presskit o notas..."></textarea>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
           <button id="submitBtn" type="submit" class="btn btn-primary">✉️ Enviar propuesta ahora</button>
@@ -908,7 +991,7 @@ def render_estudios_page(stats: dict) -> str:
       </div>
       <div class="copy-email-box">
         <code id="editorialEmail">maestrodelpixel@gmail.com</code>
-        <button type="button" id="copyEmailBtn" class="btn btn-amber btn-sm">📋 Copiar correo</button>
+        <button type="button" id="copyEmailBtn" data-email="maestrodelpixel@gmail.com" class="btn btn-amber btn-sm">📋 Copiar correo</button>
       </div>
       <div style="font-size:13px;color:#cbd5e1;display:flex;flex-direction:column;gap:8px;border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;">
         <div><strong style="color:#fff;">Recomendación rápida al escribir:</strong></div>
@@ -921,105 +1004,99 @@ def render_estudios_page(stats: dict) -> str:
   </div>
 </main>
 {render_footer(prefix="")}
-<script>
-(function() {{
-  const copyBtn = document.getElementById('copyEmailBtn');
-  if (copyBtn) {{
-    copyBtn.addEventListener('click', () => {{
-      const email = 'maestrodelpixel@gmail.com';
-      if (navigator.clipboard) {{
-        navigator.clipboard.writeText(email).then(() => {{
-          copyBtn.textContent = '✓ ¡Copiado!';
-          setTimeout(() => {{ copyBtn.textContent = '📋 Copiar correo'; }}, 2200);
-        }});
-      }}
-    }});
-  }}
-
-  const form = document.getElementById('devSubmissionForm');
-  const alertBox = document.getElementById('formAlert');
-  const submitBtn = document.getElementById('submitBtn');
-  const escT = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-
-  function showAlert(kind, htmlMsg) {{
-    alertBox.className = 'form-alert show ' + kind;
-    alertBox.innerHTML = htmlMsg;
-  }}
-
-  if (form) {{
-    form.addEventListener('submit', async (e) => {{
-      e.preventDefault();
-      if (form.elements['_honey'].value) return;
-
-      const game = form.elements['juego'].value.trim();
-      const replyTo = form.elements['_replyto'].value.trim();
-      const studio = form.elements['estudio'].value.trim();
-      const steamUrl = form.elements['steam_url'].value.trim();
-      const delivery = form.elements['modalidad'].value;
-      const msg = form.elements['mensaje'].value.trim();
-
-      submitBtn.disabled = true;
-      const prevBtnTxt = submitBtn.textContent;
-      submitBtn.textContent = 'Enviando solicitud...';
-      showAlert('info', 'Enviando mensaje directamente a Maestro del Pixel...');
-
-      const payload = {{
-        _subject: '[Web Maestro del Pixel] ' + game + ' — ' + studio,
-        _replyto: replyTo,
-        _template: 'table',
-        _honey: '',
-        email: replyTo,
-        juego: game,
-        estudio: studio,
-        steam_url: steamUrl || 'No indicado',
-        modalidad: delivery,
-        mensaje: msg
-      }};
-
-      try {{
-        const res = await fetch('https://formsubmit.co/ajax/maestrodelpixel@gmail.com', {{
-          method: 'POST',
-          headers: {{ 'Content-Type': 'application/json', 'Accept': 'application/json' }},
-          body: JSON.stringify(payload)
-        }});
-        const data = await res.json().catch(() => ({{}}));
-        const okFlag = res.ok && (data.success === true || data.success === 'true');
-        if (okFlag) {{
-          showAlert('success', '<strong>✅ ¡Propuesta enviada con éxito!</strong> Hemos recibido la ficha de <strong>' + escT(game) + '</strong>. Te responderemos a <strong>' + escT(replyTo) + '</strong> en cuanto la revisemos.');
-          form.reset();
-        }} else {{
-          throw new Error(data.message || ('HTTP ' + res.status));
-        }}
-      }} catch (err) {{
-        const summary = 'Título: ' + game + '\\nEstudio: ' + studio + '\\nContacto: ' + replyTo + '\\nSteam: ' + (steamUrl || '-') + '\\nModalidad: ' + delivery + '\\n\\n' + msg;
-        const mailHref = 'mailto:maestrodelpixel@gmail.com?subject=' + encodeURIComponent('[Review Submission] ' + game) + '&body=' + encodeURIComponent(summary);
-        showAlert(
-          'error',
-          '<strong>No se pudo completar el envío automático en este momento</strong> (' + escT(err.message || 'bloqueo de red/navegador') + '). ' +
-          'Por favor, escríbenos directamente a <strong>maestrodelpixel@gmail.com</strong> o usa el respaldo:<br>' +
-          '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
-          '<button type="button" id="copyFallbackBtn" class="btn btn-amber btn-sm">📋 Copiar texto completo</button>' +
-          '<a class="btn btn-ghost btn-sm" href="' + mailHref + '">Abrir cliente de correo</a></div>'
-        );
-        const fb = document.getElementById('copyFallbackBtn');
-        if (fb && navigator.clipboard) {{
-          fb.addEventListener('click', () => {{
-            navigator.clipboard.writeText(summary).then(() => {{ fb.textContent = '✓ Texto copiado'; }});
-          }});
-        }}
-      }} finally {{
-        submitBtn.disabled = false;
-        submitBtn.textContent = prevBtnTxt;
-      }}
-    }});
-  }}
-}})();
-</script>
+<script src="assets/site.js" defer></script>
 </body>
 </html>"""
 
 
-def render_index_page(games: list[dict], stats: dict) -> str:
+def render_genre_page(col: dict, all_cols: list[dict]) -> str:
+    gname = col["name"]
+    slug = col["slug"]
+    games_list = col["games"]
+    canonical = f"{SITE_BASE}/genero/{slug}.html"
+    cards_html = "".join(render_card_html(g, prefix="../") for g in games_list)
+    siblings = "".join(
+        f'<a class="chip {"active" if c["slug"] == slug else ""}" href="{esc(c["slug"])}.html">{esc(c["name"])} ({len(c["games"])})</a>'
+        for c in all_cols[:18]
+    )
+    ld_data = json.dumps(
+        [
+            {
+                "@context": "https://schema.org",
+                "@type": "CollectionPage",
+                "name": f"Análisis de juegos indie de {gname} en español",
+                "url": canonical,
+                "description": f"{len(games_list)} análisis y recomendaciones de videojuegos de {gname} para PC y Steam en Maestro del Pixel.",
+                "inLanguage": "es-ES",
+            },
+            {
+                "@context": "https://schema.org",
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {"@type": "ListItem", "position": 1, "name": "Portada", "item": f"{SITE_BASE}/"},
+                    {"@type": "ListItem", "position": 2, "name": gname, "item": canonical},
+                ],
+            },
+        ],
+        ensure_ascii=False,
+    )
+    return f"""<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Juegos indie de {esc(gname)} en español — Análisis · Maestro del Pixel</title>
+<meta name="description" content="Explora {len(games_list)} análisis y reseñas en español de videojuegos indie de {esc(gname)} en Steam en Maestro del Pixel.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="{canonical}">
+<meta property="og:site_name" content="Maestro del Pixel">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Juegos de {esc(gname)} en español — Maestro del Pixel">
+<meta property="og:description" content="{len(games_list)} títulos de {esc(gname)} analizados con criterio independiente y cero notas compradas.">
+<meta property="og:image" content="{SITE_BASE}/assets/logo.png">
+<meta property="og:url" content="{canonical}">
+<meta name="twitter:card" content="summary_large_image">
+{render_favicon_links(prefix="../")}
+<script type="application/ld+json">{ld_data}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+{render_nav(active="home", prefix="../")}
+<main class="container" style="padding-top:28px;padding-bottom:44px;">
+  <div class="breadcrumb">
+    <a href="../index.html">Portada</a> <span>/</span>
+    <span>Género</span> <span>/</span>
+    <span>{esc(gname)}</span>
+  </div>
+  <div class="hero-main" style="margin-bottom:22px;">
+    <span class="hero-kicker">COLECCIÓN EDITORIAL · {len(games_list)} TÍTULOS</span>
+    <h1>Juegos indie de <span>{esc(gname)}</span> en español</h1>
+    <p class="lead">
+      Selección ordenada de nuestros análisis y recomendaciones de {esc(gname)} en PC y Steam, priorizando los títulos mejor valorados por la comunidad y nuestro equipo.
+    </p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <a class="btn btn-primary btn-sm" href="../index.html#catalogo">&#8592; Ver catálogo completo</a>
+      <a class="btn btn-amber btn-sm" href="../estudios.html">Enviar juego de {esc(gname)}</a>
+    </div>
+  </div>
+
+  <div class="controls-bar" style="margin-bottom:22px;">
+    <div style="font-size:12.5px;color:var(--muted);font-weight:600;">Explorar otras categorías SEO:</div>
+    <div class="chips-row">{siblings}</div>
+  </div>
+
+  <div class="reviews-grid">{cards_html}</div>
+</main>
+{render_footer(prefix="../")}
+<script src="../assets/site.js" defer></script>
+</body>
+</html>"""
+
+
+def render_index_page(games: list[dict], stats: dict, genre_cols: list[dict] | None = None) -> str:
     editorial_picks = sorted([g for g in games if _is_editorial_pick(g)], key=_editorial_rank, reverse=True)
     featured = editorial_picks[0] if editorial_picks else (next((g for g in games if g["has_full_review"]), games[0] if games else None))
     feat_html = ""
@@ -1031,7 +1108,7 @@ def render_index_page(games: list[dict], stats: dict) -> str:
         feat_html = f"""
       <div class="spotlight">
         <div class="spotlight-img-wrap">
-          <img src="{esc(featured['header_img'])}" alt="{esc(featured['title'])}" onerror="this.onerror=null;this.src='https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{featured['appid']}/header.jpg';">
+          <img src="{esc(featured['header_img'])}" data-fallback="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{featured['appid']}/header.jpg" alt="{esc(featured['title'])}">
           <span class="spotlight-badge">🔥 Análisis destacado · {f_score}</span>
         </div>
         <div class="spotlight-body">
@@ -1071,7 +1148,7 @@ def render_index_page(games: list[dict], stats: dict) -> str:
         top_comm_cards += f"""
         <div class="card">
           <div class="card-media">
-            <a href="juego/{tc['appid']}.html"><img src="{esc(tc['header_img'])}" alt="{esc(tc['title'])}" loading="lazy" onerror="this.onerror=null;this.src='https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{tc['appid']}/header.jpg';"></a>
+            <a href="juego/{tc['appid']}.html"><img src="{esc(tc['header_img'])}" data-fallback="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{tc['appid']}/header.jpg" alt="{esc(tc['title'])}" loading="lazy"></a>
             <span class="card-verdict verdict-rec">👍 {tc['helpful']} útiles{f" · 🏆 {tc['awards']}" if tc.get('awards') else ""}</span>
             {tc_badge}
           </div>
@@ -1087,6 +1164,21 @@ def render_index_page(games: list[dict], stats: dict) -> str:
         </div>"""
 
     ed_count = len(editorial_picks)
+    ssr_source = editorial_picks[:12] if editorial_picks else games[:12]
+    ssr_cards_html = "".join(render_card_html(g, prefix="") for g in ssr_source)
+    genre_links_html = ""
+    if genre_cols:
+        g_chips = "".join(
+            f'<a class="chip" href="genero/{esc(c["slug"])}.html">{esc(c["name"])} ({len(c["games"])})</a>'
+            for c in genre_cols[:14]
+        )
+        genre_links_html = (
+            '<section id="colecciones" class="container" style="margin-bottom:26px;">'
+            '<div style="display:flex;justify-content:space-between;align-items:end;margin-bottom:10px;flex-wrap:wrap;gap:8px;">'
+            '<div><h2 style="font-family:\'Space Grotesk\',sans-serif;font-size:20px;color:#fff;">🏷️ Colecciones por género</h2>'
+            '<p style="font-size:13px;color:var(--muted);">Páginas temáticas ordenadas con nuestros mejores análisis de cada categoría.</p></div></div>'
+            f'<div class="chips-row">{g_chips}</div></section>'
+        )
 
     site_ld = json.dumps(
         {
@@ -1181,6 +1273,8 @@ def render_index_page(games: list[dict], stats: dict) -> str:
   <div class="reviews-grid">{top_comm_cards}</div>
 </section>
 
+{genre_links_html}
+
 <section id="catalogo" class="container">
   <h2 style="font-family:'Space Grotesk',sans-serif;font-size:24px;color:#fff;margin-bottom:6px;">📚 Análisis y reseñas seleccionadas</h2>
   <p style="font-size:13.5px;color:var(--muted);margin-bottom:12px;">Mostramos por defecto nuestra selección editorial mejor valorada; también puedes explorar el archivo histórico completo.</p>
@@ -1215,7 +1309,7 @@ def render_index_page(games: list[dict], stats: dict) -> str:
     <span style="font-size:12px;">Actualizado: {stats['updated_str']}</span>
   </div>
 
-  <div id="grid" class="reviews-grid"></div>
+  <div id="grid" class="reviews-grid">{ssr_cards_html}</div>
   <div class="load-more-wrap">
     <button id="loadMoreBtn" type="button" class="btn btn-ghost" style="display:none;">Cargar más análisis</button>
   </div>
@@ -1223,140 +1317,7 @@ def render_index_page(games: list[dict], stats: dict) -> str:
 
 {render_footer(prefix="")}
 
-<script>
-(function() {{
-  let allItems = [];
-  let state = {{ q: '', mode: 'editorial', tag: '', sort: 'editorial', limit: 24 }};
-  const grid = document.getElementById('grid');
-  const countEl = document.getElementById('resultsCount');
-  const moreBtn = document.getElementById('loadMoreBtn');
-  const clearBtn = document.getElementById('clearFiltersBtn');
-  const qInput = document.getElementById('qInput');
-  const sortSelect = document.getElementById('sortSelect');
-  const escH = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-
-  function render() {{
-    const q = state.q.trim().toLowerCase();
-    const hasFilter = Boolean(q || state.mode !== 'editorial' || state.tag);
-    if (clearBtn) clearBtn.style.display = hasFilter ? 'inline-flex' : 'none';
-    let list = allItems.filter(it => {{
-      if (state.mode === 'editorial' && !it.ed_pick) return false;
-      if (state.mode === 'full' && !it.has_full) return false;
-      if (state.mode === 'top' && (it.helpful + it.awards) <= 0) return false;
-      if (state.tag && !(it.tags || []).includes(state.tag)) return false;
-      if (q) {{
-        const hay = (it.title + ' ' + (it.devs || []).join(' ') + ' ' + (it.tags || []).join(' ') + ' ' + (it.excerpt || '')).toLowerCase();
-        if (!hay.includes(q)) return false;
-      }}
-      return true;
-    }});
-
-    if (state.sort === 'rating') {{
-      list.sort((a, b) => (b.avg_stars || 0) - (a.avg_stars || 0) || (b.helpful - a.helpful) || (a.order_idx - b.order_idx));
-    }} else if (state.sort === 'helpful') {{
-      list.sort((a, b) => (b.helpful*2 + b.awards*3 + b.funny) - (a.helpful*2 + a.awards*3 + a.funny) || (a.order_idx - b.order_idx));
-    }} else if (state.sort === 'recent') {{
-      list.sort((a, b) => a.order_idx - b.order_idx);
-    }} else {{
-      list.sort((a, b) => (b.ed_rank || 0) - (a.ed_rank || 0) || (a.order_idx - b.order_idx));
-    }}
-
-    countEl.textContent = `Mostrando ${{Math.min(state.limit, list.length)}} de ${{list.length}} títulos`;
-    const slice = list.slice(0, state.limit);
-
-    grid.innerHTML = slice.map(it => {{
-      const vCls = it.verdict.includes('No ') ? 'verdict-norec' : (it.verdict.includes('Inform') ? 'verdict-info' : 'verdict-rec');
-      const scoreBadge = it.avg_stars ? `<span class="card-score">★ ${{Number(it.avg_stars).toFixed(1)}}</span>` : '';
-      const devStr = (it.devs && it.devs.length) ? it.devs[0] : 'Estudio Indie';
-      const tagsHtml = (it.tags || []).slice(0, 3).map(t => `<span class="tag-pill">${{escH(t)}}</span>`).join('');
-      const miniStat = it.helpful > 0 ? `👍 ${{it.helpful}} útiles` : (it.release_year ? `🗓️ ${{escH(it.release_year)}}` : (it.has_full ? 'Análisis completo' : 'Ficha Steam'));
-
-      return `<article class="card">
-        <div class="card-media">
-          <a href="juego/${{it.appid}}.html"><img src="${{escH(it.header_img)}}" alt="${{escH(it.title)}}" loading="lazy" onerror="this.onerror=null;this.src='https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${{it.appid}}/header.jpg';"></a>
-          <span class="card-verdict ${{vCls}}">${{escH(it.verdict)}}</span>
-          ${{scoreBadge}}
-        </div>
-        <div class="card-body">
-          <h3 class="card-title"><a href="juego/${{it.appid}}.html">${{escH(it.title)}}</a></h3>
-          <div class="card-sub">
-            <span>🏢 ${{escH(devStr)}}</span>
-          </div>
-          <p class="card-desc">${{escH(it.excerpt)}}</p>
-          <div class="tags-row">${{tagsHtml}}</div>
-          <div class="card-foot">
-            <span class="stat-mini">${{miniStat}}</span>
-            <a href="juego/${{it.appid}}.html">${{it.has_full ? 'Leer análisis &rarr;' : 'Ver ficha &rarr;'}}</a>
-          </div>
-        </div>
-      </article>`;
-    }}).join('');
-
-    moreBtn.style.display = list.length > state.limit ? 'inline-flex' : 'none';
-  }}
-
-  qInput.addEventListener('input', e => {{ state.q = e.target.value; state.limit = 24; render(); }});
-  sortSelect.addEventListener('change', e => {{ state.sort = e.target.value; render(); }});
-  moreBtn.addEventListener('click', () => {{ state.limit += 24; render(); }});
-  if (clearBtn) {{
-    clearBtn.addEventListener('click', () => {{
-      state = {{ q: '', mode: 'editorial', tag: '', sort: 'editorial', limit: 24 }};
-      qInput.value = '';
-      sortSelect.value = 'editorial';
-      document.querySelectorAll('#modeChips .chip').forEach((x, idx) => x.classList.toggle('active', idx === 0));
-      document.querySelectorAll('#tagChips .chip').forEach((x, idx) => x.classList.toggle('active', idx === 0));
-      render();
-    }});
-  }}
-
-  document.querySelectorAll('#modeChips .chip').forEach(btn => {{
-    btn.addEventListener('click', () => {{
-      document.querySelectorAll('#modeChips .chip').forEach(x => x.classList.remove('active'));
-      btn.classList.add('active');
-      state.mode = btn.dataset.mode;
-      state.limit = 24;
-      render();
-    }});
-  }});
-
-  document.querySelectorAll('#tagChips .chip').forEach(btn => {{
-    btn.addEventListener('click', () => {{
-      document.querySelectorAll('#tagChips .chip').forEach(x => x.classList.remove('active'));
-      btn.classList.add('active');
-      state.tag = btn.dataset.tag;
-      state.limit = 24;
-      render();
-    }});
-  }});
-
-  fetch('data/reviews.json')
-    .then(r => r.json())
-    .then(data => {{
-      allItems = data.items || [];
-      const sp = new URLSearchParams(window.location.search);
-      const qParam = (sp.get('q') || '').trim();
-      const tagParam = (sp.get('tag') || '').trim();
-      if (qParam) {{
-        state.q = qParam;
-        qInput.value = qParam;
-        state.mode = 'all';
-        document.querySelectorAll('#modeChips .chip').forEach(x => x.classList.toggle('active', x.dataset.mode === 'all'));
-      }}
-      if (tagParam) {{
-        state.tag = tagParam;
-        const matchedChip = Array.from(document.querySelectorAll('#tagChips .chip')).find(x => x.dataset.tag === tagParam);
-        if (matchedChip) {{
-          document.querySelectorAll('#tagChips .chip').forEach(x => x.classList.remove('active'));
-          matchedChip.classList.add('active');
-        }}
-        state.mode = 'all';
-        document.querySelectorAll('#modeChips .chip').forEach(x => x.classList.toggle('active', x.dataset.mode === 'all'));
-      }}
-      render();
-    }})
-    .catch(() => {{ countEl.textContent = 'Error cargando data/reviews.json'; }});
-}})();
-</script>
+<script src="assets/site.js" defer></script>
 </body>
 </html>"""
 
@@ -1460,12 +1421,14 @@ def build_manifest() -> str:
     )
 
 
-def build_sitemap(games: list[dict]) -> str:
+def build_sitemap(games: list[dict], genre_cols: list[dict] | None = None) -> str:
     today = datetime.date.today().isoformat()
     urls = [
         f"  <url><loc>{SITE_BASE}/</loc><lastmod>{today}</lastmod><priority>1.0</priority></url>",
         f"  <url><loc>{SITE_BASE}/estudios.html</loc><lastmod>{today}</lastmod><priority>0.8</priority></url>",
     ]
+    for c in (genre_cols or []):
+        urls.append(f"  <url><loc>{SITE_BASE}/genero/{c['slug']}.html</loc><lastmod>{today}</lastmod><priority>0.85</priority></url>")
     for g in games:
         urls.append(f"  <url><loc>{SITE_BASE}/juego/{g['appid']}.html</loc><priority>0.7</priority></url>")
     return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(urls) + "\n</urlset>\n"
@@ -1479,19 +1442,12 @@ def render_404_page() -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Página no encontrada — Maestro del Pixel</title>
 <meta name="robots" content="noindex,follow">
+{render_security_meta()}
 <link rel="icon" type="image/x-icon" href="{SITE_BASE}/assets/favicon.ico">
 <link rel="icon" type="image/png" sizes="32x32" href="{SITE_BASE}/assets/favicon-32x32.png">
 <link rel="stylesheet" href="{SITE_BASE}/assets/style.css">
-<script>
-(function() {{
-  const p = window.location.pathname || '';
-  if (/(%20|\\s)+$/i.test(p)) {{
-    window.location.replace('{SITE_BASE}/');
-  }}
-}})();
-</script>
 </head>
-<body>
+<body data-page="404" data-home="{SITE_BASE}/">
 <main class="container" style="min-height:80vh;display:flex;align-items:center;justify-content:center;padding:40px 20px;">
   <div class="hero-main" style="max-width:620px;text-align:center;">
     <span class="hero-kicker" style="margin-inline:auto;">ERROR 404 · MAESTRO DEL PIXEL</span>
@@ -1505,6 +1461,7 @@ def render_404_page() -> str:
     </div>
   </div>
 </main>
+<script src="{SITE_BASE}/assets/site.js" defer></script>
 </body>
 </html>"""
 
@@ -1598,22 +1555,39 @@ def generate_site() -> dict[str, Any]:
     ]
     (DATA_DIR / "reviews.json").write_text(json.dumps({"stats": stats, "items": json_items}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
+    # Colecciones SEO estáticas por género
+    GENERO_DIR.mkdir(parents=True, exist_ok=True)
+    genre_cols = build_genre_collections(games, min_count=6)
+    genre_slugs = {c["name"]: c["slug"] for c in genre_cols}
+    for col in genre_cols:
+        (GENERO_DIR / f"{col['slug']}.html").write_text(render_genre_page(col, genre_cols), encoding="utf-8")
+
     # Generar artículos individuales juego/{appid}.html
     for idx, g in enumerate(games):
         prev_g = games[idx - 1] if idx > 0 else None
         next_g = games[idx + 1] if idx + 1 < len(games) else None
         related = find_related_games(g, games, limit=3)
-        (JUEGO_DIR / f"{g['appid']}.html").write_text(render_article_page(g, prev_g, next_g, related), encoding="utf-8")
+        (JUEGO_DIR / f"{g['appid']}.html").write_text(render_article_page(g, prev_g, next_g, related, genre_slugs), encoding="utf-8")
 
-    (ROOT_DIR / "index.html").write_text(render_index_page(games, stats), encoding="utf-8")
+    (ROOT_DIR / "index.html").write_text(render_index_page(games, stats, genre_cols), encoding="utf-8")
     (ROOT_DIR / "estudios.html").write_text(render_estudios_page(stats), encoding="utf-8")
     (ROOT_DIR / "404.html").write_text(render_404_page(), encoding="utf-8")
     (ROOT_DIR / "rss.xml").write_text(build_rss(games), encoding="utf-8")
     (ROOT_DIR / "rss.xsl").write_text(build_rss_xsl(), encoding="utf-8")
     (ROOT_DIR / "site.webmanifest").write_text(build_manifest(), encoding="utf-8")
-    (ROOT_DIR / "sitemap.xml").write_text(build_sitemap(games), encoding="utf-8")
+    (ROOT_DIR / "sitemap.xml").write_text(build_sitemap(games, genre_cols), encoding="utf-8")
     (ROOT_DIR / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE}/sitemap.xml\n", encoding="utf-8")
     (ROOT_DIR / ".nojekyll").write_text("", encoding="utf-8")
+    (ROOT_DIR / f"{INDEXNOW_KEY}.txt").write_text(INDEXNOW_KEY, encoding="utf-8")
+    wk_dir = ROOT_DIR / ".well-known"
+    wk_dir.mkdir(parents=True, exist_ok=True)
+    (wk_dir / "security.txt").write_text(
+        f"Contact: mailto:maestrodelpixel@gmail.com\n"
+        f"Preferred-Languages: es, en\n"
+        f"Canonical: {SITE_BASE}/.well-known/security.txt\n"
+        f"Expires: 2027-12-31T23:59:59Z\n",
+        encoding="utf-8",
+    )
 
     return stats
 
