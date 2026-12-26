@@ -2,7 +2,7 @@ name: Sincronizar Maestro del Pixel Web
 
 on:
   schedule:
-    - cron: '15 6 * * *'
+    - cron: '15 */3 * * *'
   workflow_dispatch:
 
 permissions:
